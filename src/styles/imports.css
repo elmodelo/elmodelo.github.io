@@ -1,0 +1,32 @@
+.imports-heading, .imports-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.imports-heading { margin-bottom: 20px; }
+.imports-heading h1 { margin: 0; }
+.imports-list { display: grid; gap: 16px; }
+.import-card { padding: 18px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; overflow-wrap: anywhere; }
+.import-card h2 { margin: 0 0 8px; font-size: 16px; }
+.import-card time, .import-card dt { color: var(--text-muted); }
+.import-card time { font-size: 13px; }
+.import-summary { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.import-summary dt { font-size: 13px; }
+.import-summary dd { margin: 4px 0 0; font-size: 20px; font-variant-numeric: tabular-nums; }
+.import-card summary { cursor: pointer; color: var(--accent); }
+.import-metadata dd { margin: 4px 0 12px; font-family: monospace; }
+.import-stat-tree { margin: 0; }
+.import-stat-tree > div { padding: 5px 0; }
+.import-stat-tree > div > dt { font-size: 13px; }
+.import-stat-tree dd { margin: 4px 0 0 16px; }
+.import-stat-tree dd:has(> span) { margin-inline-start: 0; }
+.import-stat-accounts { padding-inline-start: 24px; }
+.import-stat-accounts > li { margin-block: 12px; }
+.import-timing-scroll { overflow-x: auto; }
+.import-timing { width: 100%; border-collapse: collapse; font-size: 13px; }
+.import-timing th, .import-timing td { padding: 8px; border-bottom: 1px solid var(--border); text-align: start; }
+.import-timing td { text-align: end; font-variant-numeric: tabular-nums; }
+.import-timing tbody th { font-family: monospace; font-weight: 400; }
+.imports-pagination { margin-top: 16px; font-size: 13px; }

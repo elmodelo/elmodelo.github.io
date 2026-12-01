@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { usePermissions } from '../hooks/usePermissions';
 import type { LocaleMessages } from '../locales/types';
 import type { SavedTransactionFilter } from '../lib/transactionFilterPresets';
 
-export type AppSection = 'transactions' | 'net-worth' | 'net-worth-charts' | 'cash-flow' | 'uncategorized' | 'preferences' | 'account' | `saved-filter:${string}`;
+export type AppSection = 'transactions' | 'net-worth' | 'net-worth-charts' | 'cash-flow' | 'uncategorized' | 'preferences' | 'account' | 'imports' | `saved-filter:${string}`;
 
 export function savedFilterSection(id: string): AppSection {
   return `saved-filter:${id}`;
@@ -19,6 +20,7 @@ interface MenuProps {
 }
 
 export default function Menu({ messages, section, onSelect, toggleTarget, uncategorizedCount = 0, pinnedFilters = [] }: MenuProps) {
+  const { isWriter } = usePermissions();
   const [expanded, setExpanded] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -37,6 +39,7 @@ export default function Menu({ messages, section, onSelect, toggleTarget, uncate
     { id: 'net-worth', label: messages.netWorth },
     { id: 'cash-flow', label: messages.cashFlow },
     { id: 'preferences', label: messages.preferences },
+    ...(isWriter ? [{ id: 'imports' as const, label: messages.imports }] : []),
     { id: 'account', label: messages.myAccount },
   ];
 

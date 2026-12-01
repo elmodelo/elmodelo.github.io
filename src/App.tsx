@@ -11,7 +11,7 @@ import { StatusMessagesProvider } from './hooks/useStatusMessages';
 import LoadingDialog, { LoadingDialogProvider } from './components/LoadingDialog';
 import { useAuth } from './hooks/useAuth';
 import { PreferencesProvider, usePreferences } from './hooks/usePreferences';
-import { PermissionsProvider } from './hooks/usePermissions';
+import { PermissionsProvider, usePermissions } from './hooks/usePermissions';
 import { useLanguage, type Language } from './hooks/useLanguage';
 import { useTheme, type Theme } from './hooks/useTheme';
 import { useTrackedAccounts } from './hooks/useTrackedAccounts';
@@ -28,12 +28,14 @@ import './styles/preferences.css';
 import './styles/transactions.css';
 import './styles/cash-flow.css';
 import './styles/net-worth.css';
+import './styles/imports.css';
 
 const RegistrationForm = lazy(() => import('./components/RegistrationForm'));
 const PreferencesPanel = lazy(() => import('./components/PreferencesPanel'));
 const TransactionsPanel = lazy(() => import('./components/TransactionsPanel'));
 const NetWorthPanel = lazy(() => import('./components/NetWorthPanel'));
 const NetWorthChartsPanel = lazy(() => import('./components/NetWorthChartsPanel'));
+const ImportStatsPanel = lazy(() => import('./components/ImportStatsPanel'));
 const CashFlowPanel = lazy(() => import('./components/CashFlowPanel'));
 
 function App() {
@@ -157,12 +159,13 @@ function Dashboard({
   onThemeChange,
   onLanguageChange,
 }: DashboardProps) {
+  const { isWriter } = usePermissions();
   const { preferences, update } = usePreferences();
   const savedFilters = sortSavedTransactionFilters(preferences.transaction_filters, messages.language);
   const pinnedFilters = savedFilters.filter((preset) => preset.pin_to_menu === true);
   const [selectedSection, setSection] = useState<AppSection>(() => restoreLastPanel(userId, pinnedFilters.map(({ id }) => id)));
   const pinnedPreset = pinnedFilters.find((preset) => savedFilterSection(preset.id) === selectedSection);
-  const section = selectedSection.startsWith('saved-filter:') && !pinnedPreset ? 'transactions' : selectedSection;
+  const section = (selectedSection.startsWith('saved-filter:') && !pinnedPreset) || (selectedSection === 'imports' && !isWriter) ? 'transactions' : selectedSection;
   if (section !== selectedSection) setSection(section);
   useEffect(() => {
     rememberLastPanel(userId, section);
@@ -247,6 +250,10 @@ function Dashboard({
                 <CashFlowPanel messages={messages} accounts={accounts} cashFlowAccountIds={cashFlowAccountIds}
                   onCategoriesChanged={() => setCategoryRevision((previous) => previous + 1)} />
               </FeatureBoundary>
+          ) : section === 'imports' && isWriter ? (
+            <FeatureBoundary messages={messages}>
+              <ImportStatsPanel messages={messages} />
+            </FeatureBoundary>
           ) : section === 'preferences' ? (
             <FeatureBoundary messages={messages}>
               <PreferencesPanel

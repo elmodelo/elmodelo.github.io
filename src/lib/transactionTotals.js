@@ -1,3 +1,5 @@
+import { adjustBankOfCanadaRate } from './exchangeRateAdjustment.js';
+
 export const EXCHANGE_RATES_URL = 'https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=1';
 const CACHE_MS = 60 * 60 * 1000;
 
@@ -23,7 +25,7 @@ export function createExchangeRateLoader(fetchRates = (...args) => fetch(...args
       const match = /^FX([A-Z]{3})CAD$/.exec(series);
       if (!match) continue;
       const rate = Number(value?.v);
-      if (Number.isFinite(rate) && rate > 0) rates.cadPerUnit[match[1]] = rate;
+      if (Number.isFinite(rate) && rate > 0) rates.cadPerUnit[match[1]] = adjustBankOfCanadaRate(rate);
     }
     if (Object.keys(rates.cadPerUnit).length === 1) throw new Error('Missing exchange rates');
     cached = { fetchedAt: now(), rates };
@@ -93,7 +95,7 @@ export function transactionTotalMessage(messages, result) {
   if (result.conversionError) return messages.transactionTotalConversionError.replace('{totals}',
     result.totals.map(({ amount, currency }) => format(amount, currency)).join(' + '));
   if (result.rateDate) {
-    const rateFormatter = new Intl.NumberFormat(messages.language, { maximumFractionDigits: 20, useGrouping: false });
+    const rateFormatter = new Intl.NumberFormat(messages.language, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
     const exchangeRates = Object.entries(result.exchangeRates).sort(([a], [b]) => a.localeCompare(b))
       .map(([currency, rate]) => `1 ${currency} = ${rateFormatter.format(rate)} CAD`).join('; ');
     return messages.transactionTotalEstimated.replace('{amount}', format(result.cad, 'CAD'))

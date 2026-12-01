@@ -1,4 +1,5 @@
 import { shiftHistoricalDate, validHistoricalDate } from './historicalDates.js';
+import { adjustBankOfCanadaRate } from './exchangeRateAdjustment.js';
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
@@ -33,7 +34,7 @@ export function createHistoricalExchangeRateLoader(fetchRates = (...args) => fet
           || a.d.localeCompare(b.d));
       if (observations.length) {
         const observation = observations[0];
-        const rates = { date: observation.d, cadPerUnit: { CAD: 1, USD: Number(observation.FXUSDCAD.v) } };
+        const rates = { date: observation.d, cadPerUnit: { CAD: 1, USD: adjustBankOfCanadaRate(Number(observation.FXUSDCAD.v)) } };
         cache.set(date, { rates, fetchedAt: now() });
         if (cache.size > 256) cache.delete(cache.keys().next().value);
         return rates;

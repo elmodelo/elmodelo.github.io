@@ -79,7 +79,7 @@ test('rate outages and missing currencies preserve native subtotals without repo
   }));
 });
 
-test('public rates are parsed as CAD per foreign unit and cached for one hour, preserving the observation date', async () => {
+test('public rates are parsed as CAD per foreign unit and reduced by 3% and cached for one hour, preserving the observation date', async () => {
   let now = 0;
   let requests = 0;
   const load = createExchangeRateLoader(async (url, init) => {
@@ -89,7 +89,7 @@ test('public rates are parsed as CAD per foreign unit and cached for one hour, p
     return json({ observations: [{ d: '2026-11-16', FXUSDCAD: { v: '1.3750' }, FXEURCAD: { v: '1.5' }, FXBADCAD: { v: '-1' } }] });
   }, () => now);
   const first = await load();
-  assert.deepEqual(first, { date: '2026-11-16', cadPerUnit: { CAD: 1, USD: 1.375, EUR: 1.5 } });
+  assert.deepEqual(first, { date: '2026-11-16', cadPerUnit: { CAD: 1, USD: 1.375 * 0.97, EUR: 1.5 * 0.97 } });
   now = 3599999;
   assert.equal(await load(), first);
   assert.equal(requests, 1);
@@ -108,12 +108,13 @@ test('live API response shape: newest daily rates can precede older discontinued
     const load = createExchangeRateLoader(async () => json({ observations: entries }));
     const rates = await load();
     assert.equal(rates.date, '2026-11-17');
-    assert.equal(rates.cadPerUnit.USD, 1.4291);
+    assert.equal(rates.cadPerUnit.USD, 1.4291 * 0.97);
+    assert.equal(rates.cadPerUnit.EUR, 1.5726 * 0.97);
     assert.equal(rates.cadPerUnit.RUB, undefined);
     assert.equal(rates.cadPerUnit.VND, undefined);
     const result = await loadTransactionTotal(clientFor([{ currency: 'USD', amount: 100 }]), options, load);
     assert.equal(result.conversionError, false);
-    assert.equal(result.cad, 142.91);
+    assert.equal(result.cad, 100 * (1.4291 * 0.97));
     assert.equal(result.rateDate, '2026-11-17');
   }
 });
@@ -176,8 +177,9 @@ test('total messages localize currencies and show the rate date and rates only f
       assert.doesNotMatch(cadOnly, /USD|JPY/);
       const converted = transactionTotalMessage(messages, { cad: 5, rateDate, exchangeRates: { USD: 1.4291, JPY: 0.00897 } });
       assert.ok(converted.includes(rateDate));
-      assert.ok(converted.includes(locale === 'en' ? '1 USD = 1.4291 CAD' : '1 USD = 1,4291 CAD'));
-      assert.ok(converted.includes(locale === 'en' ? '1 JPY = 0.00897 CAD' : '1 JPY = 0,00897 CAD'));
+      assert.match(converted, /3%/);
+      assert.ok(converted.includes(locale === 'en' ? '1 USD = 1.43 CAD' : '1 USD = 1,43 CAD'));
+      assert.ok(converted.includes(locale === 'en' ? '1 JPY = 0.01 CAD' : '1 JPY = 0,01 CAD'));
       assert.ok(!converted.includes('1 CAD ='));
       assert.ok(!converted.includes('{rates}'));
       const fallback = transactionTotalMessage(messages, { conversionError: true, totals: [{ currency: 'CAD', amount: 5 }, { currency: 'USD', amount: -2 }] });

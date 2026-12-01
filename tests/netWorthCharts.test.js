@@ -65,7 +65,7 @@ test('FX uses a single range request, closest rate, earlier tie, and no distant 
     ] }) };
   });
   assert.equal(calls, 1);
-  assert.deepEqual(rates, { '2024-01': { USD: 1.3 }, '2024-02': {}, '2024-03': {} });
+  assert.deepEqual(rates, { '2024-01': { USD: 1.3 * 0.97 }, '2024-02': {}, '2024-03': {} });
   await assert.rejects(() => loadMonthlyExchangeRates(rows, undefined, async () => ({ ok: false })));
 });
 

@@ -1,6 +1,26 @@
 import type { LocaleMessages } from './types';
 
 const en: LocaleMessages = {
+  imports: "Imports",
+  loadingImports: "Loading imports…",
+  importsError: "Could not load imports. Please retry.",
+  importsEmpty: "No imports recorded.",
+  importsRefresh: "Refresh",
+  importStats: "Statistics",
+  importTiming: "Timing",
+  importTimingHelp: "Times are in seconds and include child calls. Parent and child times must not be added together. Timings are captured before the audit record and commit.",
+  importNoStats: "No statistics recorded.",
+  importNoTiming: "No timing recorded.",
+  importFunction: "Function",
+  importCalls: "Calls",
+  importSeconds: "Seconds (inclusive)",
+  importTotal: "Transactions",
+  importInserted: "Inserted",
+  importBalancesInserted: "Account balances inserted",
+  importDuration: "Recorded duration (s)",
+  importHash: "File hash",
+  importDetails: "View details",
+
   idleWarningTitle: "Still there?",
   idleWarning: "You will be signed out in {seconds} seconds.",
   idleStay: "Stay signed in",

@@ -18,7 +18,7 @@ export function restoreLastPanel(userId: string, pinnedFilterIds: string[], stor
 }
 
 export function rememberLastPanel(userId: string, section: AppSection, storage?: PanelStorage) {
-  if (section === 'preferences' || section === 'account') return;
+  if (section === 'preferences' || section === 'account' || section === 'imports') return;
   try {
     const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
     target?.setItem(key(userId), section);

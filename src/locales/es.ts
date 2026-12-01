@@ -1,6 +1,26 @@
 import type { LocaleMessages } from './types';
 
 const es: LocaleMessages = {
+  imports: "Importaciones",
+  loadingImports: "Cargando importaciones…",
+  importsError: "No se pudieron cargar las importaciones. Vuelve a intentarlo.",
+  importsEmpty: "No hay importaciones registradas.",
+  importsRefresh: "Actualizar",
+  importStats: "Estadísticas",
+  importTiming: "Tiempos",
+  importTimingHelp: "Los tiempos están en segundos e incluyen las llamadas hijas. No sumes los tiempos de padres e hijos. Se capturan antes del registro de auditoría y la confirmación.",
+  importNoStats: "No hay estadísticas registradas.",
+  importNoTiming: "No hay tiempos registrados.",
+  importFunction: "Función",
+  importCalls: "Llamadas",
+  importSeconds: "Segundos (incluyen llamadas hijas)",
+  importTotal: "Transacciones",
+  importInserted: "Insertadas",
+  importBalancesInserted: "Saldos de cuenta insertados",
+  importDuration: "Duración registrada (s)",
+  importHash: "Hash del archivo",
+  importDetails: "Ver detalles",
+
   idleWarningTitle: "¿Sigues ahí?",
   idleWarning: "Se cerrará tu sesión en {seconds} segundos.",
   idleStay: "Mantener la sesión",

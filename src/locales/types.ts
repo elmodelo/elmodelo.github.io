@@ -1,4 +1,24 @@
 export interface LocaleMessages {
+  imports: string;
+  loadingImports: string;
+  importsError: string;
+  importsEmpty: string;
+  importsRefresh: string;
+  importStats: string;
+  importTiming: string;
+  importTimingHelp: string;
+  importNoStats: string;
+  importNoTiming: string;
+  importFunction: string;
+  importCalls: string;
+  importSeconds: string;
+  importTotal: string;
+  importInserted: string;
+  importBalancesInserted: string;
+  importDuration: string;
+  importHash: string;
+  importDetails: string;
+
   idleWarningTitle: string;
   idleWarning: string;
   idleStay: string;

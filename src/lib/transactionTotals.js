@@ -1,3 +1,5 @@
+import { adjustBankOfCanadaRate } from './exchangeRateAdjustment.js';
+
 export const EXCHANGE_RATES_URL = 'https://www.bankofcanada.ca/valet/observations/group/FX_RATES_DAILY/json?recent=1';
 const CACHE_MS = 60 * 60 * 1000;
 
@@ -23,7 +25,7 @@ export function createExchangeRateLoader(fetchRates = (...args) => fetch(...args
       const match = /^FX([A-Z]{3})CAD$/.exec(series);
       if (!match) continue;
       const rate = Number(value?.v);
-      if (Number.isFinite(rate) && rate > 0) rates.cadPerUnit[match[1]] = rate;
+      if (Number.isFinite(rate) && rate > 0) rates.cadPerUnit[match[1]] = adjustBankOfCanadaRate(rate);
     }
     if (Object.keys(rates.cadPerUnit).length === 1) throw new Error('Missing exchange rates');
     cached = { fetchedAt: now(), rates };

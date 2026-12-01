@@ -1,4 +1,5 @@
 import { shiftHistoricalDate, validHistoricalDate } from './historicalDates.js';
+import { adjustBankOfCanadaRate } from './exchangeRateAdjustment.js';
 
 /** One read-only RPC returns every month, including zero/partial months. */
 export async function fetchMonthlyNetWorth(client, accounts, signal, includeResp = false) {
@@ -113,7 +114,7 @@ export async function loadMonthlyExchangeRates(rows, signal, fetchRates = fetch)
   return Object.fromEntries(rows.map(({ month, date }) => {
     const nearest = observations.filter((row) => Math.abs(Date.parse(row.d) - Date.parse(date)) <= 14 * 86400000)
       .sort((a, b) => Math.abs(Date.parse(a.d) - Date.parse(date)) - Math.abs(Date.parse(b.d) - Date.parse(date)) || a.d.localeCompare(b.d))[0];
-    return [month, nearest ? { USD: Number(nearest.FXUSDCAD.v) } : {}];
+    return [month, nearest ? { USD: adjustBankOfCanadaRate(Number(nearest.FXUSDCAD.v)) } : {}];
   }));
 }
 

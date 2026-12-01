@@ -119,7 +119,7 @@ test('historical totals use selected-date FX, not the snapshot date, and retain 
     { id: 'checking', balance: [{ balance: 100, posted_at: '2020-01-01T17:00:00Z' }] },
     { id: 'resp', balance: [{ balance: 500, posted_at: '2024-02-28T17:00:00Z' }] },
   ]), selection, undefined, createHistoricalExchangeRateLoader(async () => ratesResponse([rate('2024-02-29', '1.4')])).bind(null, '2024-02-29'), false, false, '2024-02-29');
-  assert.equal(result.total, 140);
+  assert.equal(result.total, 100 * (1.4 * 0.97));
   assert.equal(result.rateDate, '2024-02-29');
   assert.equal(result.rows[1].excludedFromNetWorth, true);
 });
@@ -136,7 +136,8 @@ test('BoC uses +/-3 days, nearest valid observation, earlier tie, and date-speci
   });
   const result = await loader('2023-06-10');
   assert.equal(result.date, '2023-06-09');
-  assert.equal(result.cadPerUnit.USD, 1.3);
+  assert.equal(result.cadPerUnit.USD, 1.3 * 0.97);
+  assert.equal(result.cadPerUnit.CAD, 1);
   assert.deepEqual(await loader('2023-06-10'), result);
   assert.equal(calls, 1);
 });

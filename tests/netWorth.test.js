@@ -123,7 +123,7 @@ test('localized account table retains USD and CAD, sorts names, and reports exac
       const message = netWorthRateMessage(messages, result);
       assert.ok(message.includes('2026-11-20'));
       assert.match(message, /3%/);
-      assert.ok(message.includes(locale === 'en' ? '1 USD = 1.375 CAD' : '1 USD = 1,375 CAD'));
+      assert.ok(message.includes(locale === 'en' ? '1 USD = 1.38 CAD' : '1 USD = 1,38 CAD'));
     }
   } finally { await server.close(); }
 });

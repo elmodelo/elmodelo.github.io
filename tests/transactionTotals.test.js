@@ -178,8 +178,8 @@ test('total messages localize currencies and show the rate date and rates only f
       const converted = transactionTotalMessage(messages, { cad: 5, rateDate, exchangeRates: { USD: 1.4291, JPY: 0.00897 } });
       assert.ok(converted.includes(rateDate));
       assert.match(converted, /3%/);
-      assert.ok(converted.includes(locale === 'en' ? '1 USD = 1.4291 CAD' : '1 USD = 1,4291 CAD'));
-      assert.ok(converted.includes(locale === 'en' ? '1 JPY = 0.00897 CAD' : '1 JPY = 0,00897 CAD'));
+      assert.ok(converted.includes(locale === 'en' ? '1 USD = 1.43 CAD' : '1 USD = 1,43 CAD'));
+      assert.ok(converted.includes(locale === 'en' ? '1 JPY = 0.01 CAD' : '1 JPY = 0,01 CAD'));
       assert.ok(!converted.includes('1 CAD ='));
       assert.ok(!converted.includes('{rates}'));
       const fallback = transactionTotalMessage(messages, { conversionError: true, totals: [{ currency: 'CAD', amount: 5 }, { currency: 'USD', amount: -2 }] });

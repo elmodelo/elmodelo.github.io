@@ -80,7 +80,7 @@ export function recalculateNetWorth(result, includeResp = false) {
 export function netWorthRateMessage(messages, result) {
   if (!result) return null;
   if (!Object.keys(result.exchangeRates).length) return result.conversionError ? messages.netWorthConversionError : messages.netWorthNoConversion;
-  const format = new Intl.NumberFormat(messages.language, { maximumFractionDigits: 20, useGrouping: false });
+  const format = new Intl.NumberFormat(messages.language, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
   return messages.netWorthRate.replace('{date}', result.rateDate).replace('{rates}',
     Object.entries(result.exchangeRates).sort(([a], [b]) => a.localeCompare(b))
       .map(([currency, rate]) => `1 ${currency} = ${format.format(rate)} CAD`).join('; '));

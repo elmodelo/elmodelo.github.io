@@ -95,7 +95,7 @@ export function transactionTotalMessage(messages, result) {
   if (result.conversionError) return messages.transactionTotalConversionError.replace('{totals}',
     result.totals.map(({ amount, currency }) => format(amount, currency)).join(' + '));
   if (result.rateDate) {
-    const rateFormatter = new Intl.NumberFormat(messages.language, { maximumFractionDigits: 20, useGrouping: false });
+    const rateFormatter = new Intl.NumberFormat(messages.language, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
     const exchangeRates = Object.entries(result.exchangeRates).sort(([a], [b]) => a.localeCompare(b))
       .map(([currency, rate]) => `1 ${currency} = ${rateFormatter.format(rate)} CAD`).join('; ');
     return messages.transactionTotalEstimated.replace('{amount}', format(result.cad, 'CAD'))

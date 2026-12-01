@@ -120,6 +120,15 @@ export interface LocaleMessages {
   netWorthDate: string;
   netWorthCad: string;
   netWorthMissing: string;
+  projection: string;
+  projectionStartYear: string;
+  projectionScenario: string;
+  projectionNoScenarios: string;
+  projectionScenariosError: string;
+  loadingProjection: string;
+  projectionError: string;
+  projectionEmpty: string;
+  projectionAfterEnd: string;
   cashFlowExportCsv: string;
   cashFlowExportError: string;
   cashFlowExportFilename: string;

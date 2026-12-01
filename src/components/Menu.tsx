@@ -4,7 +4,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import type { LocaleMessages } from '../locales/types';
 import type { SavedTransactionFilter } from '../lib/transactionFilterPresets';
 
-export type AppSection = 'transactions' | 'net-worth' | 'net-worth-charts' | 'cash-flow' | 'uncategorized' | 'preferences' | 'account' | 'imports' | `saved-filter:${string}`;
+export type AppSection = 'transactions' | 'net-worth' | 'net-worth-charts' | 'cash-flow' | 'projection' | 'uncategorized' | 'preferences' | 'account' | 'imports' | `saved-filter:${string}`;
 
 export function savedFilterSection(id: string): AppSection {
   return `saved-filter:${id}`;
@@ -88,6 +88,11 @@ export default function Menu({ messages, section, onSelect, toggleTarget, uncate
                 aria-current={section === 'net-worth-charts' ? 'page' : undefined}
                 onClick={() => { onSelect('net-worth-charts'); setExpanded(false); }}>
                 {messages.netWorthCharts}
+              </button>}
+              {item.id === 'cash-flow' && <button type="button" className="menu-button menu-subsection"
+                aria-current={section === 'projection' ? 'page' : undefined}
+                onClick={() => { onSelect('projection'); setExpanded(false); }}>
+                {messages.projection}
               </button>}
               {item.id === 'transactions' && uncategorizedCount > 0 && (
                 <button

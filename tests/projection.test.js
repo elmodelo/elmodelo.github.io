@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { env } from 'node:process';
+import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createClient } from '@supabase/supabase-js';
+import { createServer } from 'vite';
+import { fetchProjection, fetchScenarios } from '../src/lib/projection.js';
+
+const row = { category_id: 'groceries', category_name: 'Groceries', currency: 'CAD', yearly_amounts: [-100, '-103'] };
+const report = { start_year: 2026, end_year: 2027, rows: [row] };
+const clientFor = (data, inspect = () => {}) => createClient('http://127.0.0.1:54321', 'test-key', {
+  global: { fetch: async (url, init) => {
+    inspect(new URL(url), init);
+    return new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
+  } },
+});
+
+test('projection passes the selected scenario, accounts and year, and preserves yearly values', async () => {
+  const signal = new AbortController().signal;
+  const data = await fetchProjection(clientFor(report, (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/rpc/projection');
+    assert.deepEqual(JSON.parse(init.body), { p_accounts: ['cad'], p_scenario: 'scenario-a', p_start_year: 2026 });
+    assert.equal(new Headers(init.headers).get('content-profile'), 'finance');
+    assert.equal(init.signal, signal);
+  }), { trackedAccountIds: ['cad'], scenarioId: 'scenario-a', year: 2026, signal });
+  assert.deepEqual(data.rows[0].yearly_amounts, [-100, -103]);
+});
+
+test('malformed projections and RPC errors are rejected', async () => {
+  const options = { trackedAccountIds: ['cad'], scenarioId: 'scenario-a', year: 2026 };
+  for (const invalid of [null, { ...report, start_year: 2025 }, { ...report, rows: [{ ...row, yearly_amounts: [1] }] },
+    { ...report, rows: [{ ...row, yearly_amounts: [null, 1] }] }, { ...report, rows: [{ ...row, currency: 'EUR' }] }]) {
+    await assert.rejects(fetchProjection(clientFor(invalid), options));
+  }
+  const failing = createClient('http://127.0.0.1:54321', 'test-key', {
+    global: { fetch: async () => new Response(JSON.stringify({ message: 'Unavailable' }),
+      { status: 500, headers: { 'content-type': 'application/json' } }) },
+  });
+  await assert.rejects(fetchProjection(failing, options));
+});
+
+test('scenario choices are ordered, paginated and validated', async () => {
+  const firstPage = Array.from({ length: 500 }, (_, index) => ({
+    id: `scenario-${index}`, created_at: '2024-01-01T00:00:00Z',
+  }));
+  const last = { id: 'scenario-last', created_at: '2025-01-01T00:00:00Z' };
+  const signal = new AbortController().signal;
+  let requests = 0;
+  const client = createClient('http://127.0.0.1:54321', 'test-key', {
+    global: { fetch: async (url, init) => {
+      const request = new URL(url);
+      assert.equal(request.pathname, '/rest/v1/scenario');
+      assert.equal(request.searchParams.get('order'), 'created_at.asc,id.asc');
+      assert.equal(request.searchParams.get('offset'), String(requests * 500));
+      assert.equal(request.searchParams.get('limit'), '500');
+      assert.equal(new Headers(init.headers).get('accept-profile'), 'finance');
+      assert.equal(init.signal, signal);
+      return new Response(JSON.stringify(requests++ === 0 ? firstPage : [last]),
+        { headers: { 'content-type': 'application/json' } });
+    } },
+  });
+  assert.deepEqual(await fetchScenarios(client, signal), [...firstPage, last]);
+  assert.equal(requests, 2);
+  assert.deepEqual(await fetchScenarios(clientFor([]), signal), []);
+  for (const invalid of [null, [{ id: 'a', created_at: 'invalid' }], [{ id: '', created_at: last.created_at }]]) {
+    await assert.rejects(fetchScenarios(clientFor(invalid), signal));
+  }
+});
+
+test('localized projection table separates currencies and shows each year', async () => {
+  env.VITE_SUPABASE_URL = 'http://127.0.0.1:54321';
+  env.VITE_SUPABASE_ANON_KEY = 'test-key';
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ProjectionTable, default: ProjectionPanel } = await server.ssrLoadModule('/src/components/ProjectionPanel.tsx');
+    const { getLocaleMessages } = await server.ssrLoadModule('/src/locales/index.ts');
+    for (const language of ['en', 'es']) {
+      const messages = getLocaleMessages(language);
+      const markup = renderToStaticMarkup(createElement(ProjectionTable, { messages, data: {
+        ...report, rows: [row, { ...row, currency: 'USD', yearly_amounts: [0, -2] }],
+      } }));
+      assert.equal((markup.match(/<table /g) ?? []).length, 2);
+      assert.match(markup, /aria-label="CAD"/);
+      assert.match(markup, /aria-label="USD"/);
+      assert.match(markup, /<th scope="col">2026<\/th><th scope="col">2027<\/th>/);
+      assert.match(markup, /<th scope="row">Groceries<\/th>/);
+      assert.ok(markup.includes(new Intl.NumberFormat(language, { minimumFractionDigits: 2 }).format(-103)));
+      const panel = renderToStaticMarkup(createElement(ProjectionPanel, { messages, cashFlowAccountIds: [] }));
+      assert.ok(panel.includes(messages.cashFlowNoAccounts));
+      assert.ok(panel.includes(`value="${new Date().getFullYear()}"`));
+    }
+  } finally { await server.close(); }
+});

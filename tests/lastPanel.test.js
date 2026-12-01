@@ -9,7 +9,7 @@ test('last panel restores per user, validates pinned filters and tolerates unava
     const values = new Map();
     const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
     assert.equal(restoreLastPanel('user-a', [], storage), 'transactions');
-    for (const section of ['transactions', 'net-worth', 'net-worth-charts', 'cash-flow', 'uncategorized']) {
+    for (const section of ['transactions', 'net-worth', 'net-worth-charts', 'cash-flow', 'projection', 'uncategorized']) {
       rememberLastPanel('user-a', section, storage);
       assert.equal(restoreLastPanel('user-a', [], storage), section);
     }

@@ -30,6 +30,13 @@ test('menu renders localized sections, their separator, and the active item', as
         messages: getLocaleMessages(locale), section: 'cash-flow', onSelect() {}, toggleTarget: null,
       }));
       assert.match(cashFlowMarkup, /aria-current="page">(?:Cash Flow|Flujo de caja)<\/button>/);
+      const projectionMarkup = renderToStaticMarkup(createElement(Menu, {
+        messages: getLocaleMessages(locale), section: 'projection', onSelect() {}, toggleTarget: null,
+      }));
+      const projectionLabel = locale === 'es' ? 'Proyección' : 'Projection';
+      assert.ok(markup.indexOf(`>${labels[2]}</button>`) < markup.indexOf(`>${projectionLabel}</button>`));
+      assert.ok(markup.indexOf(`>${projectionLabel}</button>`) < markup.indexOf(`>${labels[3]}</button>`));
+      assert.ok(projectionMarkup.includes(`class="menu-button menu-subsection" aria-current="page">${projectionLabel}</button>`));
       assert.match(markup, /aria-current="page">(?:Transactions|Transacciones)<\/button>/);
       assert.match(markup, /menu-item-separated/);
       assert.match(markup, /id="[^"]+" class="menu-items" data-expanded="false"/);

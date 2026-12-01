@@ -17,6 +17,8 @@
 .cash-flow-heading { margin-bottom: 16px; }
 .cash-flow-panel .cash-flow-heading h1 { margin: 0; }
 .cash-flow-year { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; }
+.projection-scenario { min-width: 0; }
+.projection-scenario select { max-width: min(320px, 100%); text-overflow: ellipsis; }
 .cash-flow-export .button { margin: 0; white-space: nowrap; }
 .cash-flow-scroll { flex: 1; }
 .cash-flow-table {

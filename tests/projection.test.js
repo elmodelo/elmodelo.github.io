@@ -68,7 +68,7 @@ test('scenario choices are ordered, paginated and validated', async () => {
   }
 });
 
-test('localized projection table separates currencies and shows each year', async () => {
+test('localized projection table reverses expense signs and totals every category separately by currency', async () => {
   env.VITE_SUPABASE_URL = 'http://127.0.0.1:54321';
   env.VITE_SUPABASE_ANON_KEY = 'test-key';
   const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
@@ -78,14 +78,26 @@ test('localized projection table separates currencies and shows each year', asyn
     for (const language of ['en', 'es']) {
       const messages = getLocaleMessages(language);
       const markup = renderToStaticMarkup(createElement(ProjectionTable, { messages, data: {
-        ...report, rows: [row, { ...row, currency: 'USD', yearly_amounts: [0, -2] }],
+        ...report, rows: [
+          { ...row, yearly_amounts: [-100, -103] },
+          { ...row, category_id: 'adjustments', category_name: 'Adjustments', yearly_amounts: [20, -7] },
+          { ...row, currency: 'USD', yearly_amounts: [0, 2] },
+        ],
       } }));
       assert.equal((markup.match(/<table /g) ?? []).length, 2);
       assert.match(markup, /aria-label="CAD"/);
       assert.match(markup, /aria-label="USD"/);
       assert.match(markup, /<th scope="col">2026<\/th><th scope="col">2027<\/th>/);
       assert.match(markup, /<th scope="row">Groceries<\/th>/);
-      assert.ok(markup.includes(new Intl.NumberFormat(language, { minimumFractionDigits: 2 }).format(-103)));
+      const format = (amount) => new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+      const tables = markup.match(/<table\b[^>]*>[\s\S]*?<\/table>/g);
+      assert.ok(tables[0].includes(`<th scope="row">Groceries</th><td>${format(100)}</td><td>${format(103)}</td>`));
+      assert.ok(tables[0].includes(`<th scope="row">Adjustments</th><td>${format(-20)}</td><td>${format(7)}</td>`));
+      assert.ok(tables[1].includes(`<th scope="row">Groceries</th><td>${format(0)}</td><td>${format(-2)}</td>`));
+      for (const [index, totals] of [[0, [80, 110]], [1, [0, -2]]]) {
+        assert.ok(tables[index].includes(`<tfoot><tr class="cash-flow-total"><th scope="row">${messages.cashFlowExpenseTotal}</th>`
+          + totals.map((amount) => `<td>${format(amount)}</td>`).join('') + '</tr></tfoot>'));
+      }
       const panel = renderToStaticMarkup(createElement(ProjectionPanel, { messages, cashFlowAccountIds: [] }));
       assert.ok(panel.includes(messages.cashFlowNoAccounts));
       assert.ok(panel.includes(`value="${new Date().getFullYear()}"`));

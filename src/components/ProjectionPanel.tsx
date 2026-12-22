@@ -129,20 +129,28 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
 
 export function ProjectionTable({ messages, data }: { messages: LocaleMessages; data: Projection }) {
   const formatter = new Intl.NumberFormat(messages.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const formatExpense = (amount: number) => formatter.format(-amount || 0);
   const years = Array.from({ length: data.end_year - data.start_year + 1 }, (_, index) => data.start_year + index);
   const currencies = [...new Set(data.rows.map((row) => row.currency))];
   return <div className="panel-scroll cash-flow-scroll" tabIndex={0} role="region" aria-label={messages.projection}>
-    {currencies.map((currency) => <table key={currency} className="cash-flow-table" aria-label={currency}>
-      <caption className="projection-currency">{currency}</caption>
-      <thead><tr><th scope="col">{messages.transactionCategory}</th>
-        {years.map((year) => <th key={year} scope="col">{year}</th>)}
-      </tr></thead>
-      <tbody>{data.rows.filter((row) => row.currency === currency)
-        .sort((a, b) => a.category_name.localeCompare(b.category_name, messages.language))
-        .map((row) => <tr key={row.category_id}>
+    {currencies.map((currency) => {
+      const rows = data.rows.filter((row) => row.currency === currency)
+        .sort((a, b) => a.category_name.localeCompare(b.category_name, messages.language));
+      const totals = years.map((_, index) => rows.reduce((sum, row) => sum + row.yearly_amounts[index], 0));
+      return <table key={currency} className="cash-flow-table" aria-label={currency}>
+        <caption className="projection-currency">{currency}</caption>
+        <thead><tr><th scope="col">{messages.transactionCategory}</th>
+          {years.map((year) => <th key={year} scope="col">{year}</th>)}
+        </tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.category_id}>
           <th scope="row">{row.category_name}</th>
-          {row.yearly_amounts.map((amount, index) => <td key={years[index]}>{formatter.format(amount)}</td>)}
+          {row.yearly_amounts.map((amount, index) => <td key={years[index]}>{formatExpense(amount)}</td>)}
         </tr>)}</tbody>
-    </table>)}
+        <tfoot><tr className="cash-flow-total">
+          <th scope="row">{messages.cashFlowExpenseTotal}</th>
+          {totals.map((amount, index) => <td key={years[index]}>{formatExpense(amount)}</td>)}
+        </tr></tfoot>
+      </table>;
+    })}
   </div>;
 }

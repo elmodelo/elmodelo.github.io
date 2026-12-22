@@ -17,8 +17,6 @@
 .cash-flow-heading { margin-bottom: 16px; }
 .cash-flow-panel .cash-flow-heading h1 { margin: 0; }
 .cash-flow-year { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; }
-.projection-scenario { min-width: 0; }
-.projection-scenario select { max-width: min(320px, 100%); text-overflow: ellipsis; }
 .cash-flow-export .button { margin: 0; white-space: nowrap; }
 .cash-flow-scroll { flex: 1; }
 .cash-flow-table {
@@ -103,9 +101,41 @@
 .cash-flow-transactions-dialog::backdrop { background: rgb(0 0 0 / 55%); }
 .cash-flow-transactions-dialog > .transactions-panel { flex: 0 1 auto; min-width: 0; }
 
+.projection-panel .cash-flow-heading { flex-wrap: wrap; }
+.projection-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+.projection-controls .cash-flow-year { margin: 0; }
+.projection-controls label { white-space: nowrap; }
+.projection-controls .button { margin: 0; }
+.projection-controls input {
+  box-sizing: border-box;
+  width: 7rem;
+  min-height: var(--tap-target-min);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.projection-controls .projection-scenario { flex: 1 1 260px; min-width: 0; flex-wrap: nowrap; }
+.projection-scenario select { flex: 1; min-width: 0; max-width: 320px; text-overflow: ellipsis; }
+.projection-currency { padding: 0 12px 12px; color: var(--accent); font-weight: 700; text-align: left; }
+
 @media (max-width: 640px) {
   .cash-flow-heading { gap: 12px; flex-wrap: wrap; }
   .cash-flow-year { gap: 6px; }
+  .projection-controls { width: 100%; gap: 12px; }
+  .projection-scenario select { max-width: none; }
   .cash-flow-table thead th:first-child,
   .cash-flow-table tbody th[scope='rowgroup'],
   .cash-flow-table tbody th[scope='row'] { min-width: 130px; max-width: 160px; }

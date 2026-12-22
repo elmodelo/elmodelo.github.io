@@ -81,29 +81,31 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
     return () => { active = false; controller.abort(); };
   }, [cashFlowAccountIds, year, selectedScenarioId, requestKey]);
 
-  return <section className="dashboard-panel cash-flow-panel" aria-labelledby={titleId}>
+  return <section className="dashboard-panel cash-flow-panel projection-panel" aria-labelledby={titleId}>
     <div className="cash-flow-heading">
       <h1 id={titleId}>{messages.projection}</h1>
-      <div className="cash-flow-year projection-scenario">
-        <label htmlFor={scenarioId}>{messages.projectionScenario}</label>
-        <select id={scenarioId} value={selectedScenario?.id ?? ''} disabled={!scenarios || scenarios.error || !scenarios.items.length}
-          onChange={(event) => setSelectedId(event.target.value)}>
-          {!selectedScenario && <option value="">{scenarios ? messages.projectionNoScenarios : messages.loadingProjection}</option>}
-          {scenarios?.items.map((scenario) => <option key={scenario.id} value={scenario.id}>
-            {new Intl.DateTimeFormat(messages.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(scenario.created_at))} · {scenario.id}
-          </option>)}
-        </select>
+      <div className="projection-controls">
+        <div className="cash-flow-year projection-scenario">
+          <label htmlFor={scenarioId}>{messages.projectionScenario}</label>
+          <select id={scenarioId} value={selectedScenario?.id ?? ''} disabled={!scenarios || scenarios.error || !scenarios.items.length}
+            onChange={(event) => setSelectedId(event.target.value)}>
+            {!selectedScenario && <option value="">{scenarios ? messages.projectionNoScenarios : messages.loadingProjection}</option>}
+            {scenarios?.items.map((scenario) => <option key={scenario.id} value={scenario.id}>
+              {new Intl.DateTimeFormat(messages.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(scenario.created_at))} · {scenario.id}
+            </option>)}
+          </select>
+        </div>
+        <form className="cash-flow-year" onSubmit={(event) => {
+          event.preventDefault();
+          const value = Number(yearText);
+          if (Number.isInteger(value) && value >= 1 && value <= 9998) setYear(value);
+        }}>
+          <label htmlFor={yearId}>{messages.projectionStartYear}</label>
+          <input id={yearId} type="number" min="1" max="9998" required value={yearText}
+            onChange={(event) => setYearText(event.target.value)} />
+          <button type="submit" className="button button-secondary">{messages.applyFilters}</button>
+        </form>
       </div>
-      <form className="cash-flow-year" onSubmit={(event) => {
-        event.preventDefault();
-        const value = Number(yearText);
-        if (Number.isInteger(value) && value >= 1 && value <= 9998) setYear(value);
-      }}>
-        <label htmlFor={yearId}>{messages.projectionStartYear}</label>
-        <input id={yearId} type="number" min="1" max="9998" required value={yearText}
-          onChange={(event) => setYearText(event.target.value)} />
-        <button type="submit" className="button button-secondary">{messages.applyFilters}</button>
-      </form>
     </div>
     <LoadingDialog label={messages.loadingProjection} open={!scenarios || busy} />
     {scenarios?.error ? <div role="alert">
@@ -131,6 +133,7 @@ export function ProjectionTable({ messages, data }: { messages: LocaleMessages; 
   const currencies = [...new Set(data.rows.map((row) => row.currency))];
   return <div className="panel-scroll cash-flow-scroll" tabIndex={0} role="region" aria-label={messages.projection}>
     {currencies.map((currency) => <table key={currency} className="cash-flow-table" aria-label={currency}>
+      <caption className="projection-currency">{currency}</caption>
       <thead><tr><th scope="col">{messages.transactionCategory}</th>
         {years.map((year) => <th key={year} scope="col">{year}</th>)}
       </tr></thead>

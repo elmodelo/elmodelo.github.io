@@ -121,6 +121,7 @@ export interface LocaleMessages {
   netWorthCad: string;
   netWorthMissing: string;
   projection: string;
+  projectionCurrencyValues: string;
   projectionStartYear: string;
   projectionScenario: string;
   projectionNoScenarios: string;

@@ -138,7 +138,7 @@ export function ProjectionTable({ messages, data }: { messages: LocaleMessages; 
         .sort((a, b) => a.category_name.localeCompare(b.category_name, messages.language));
       const totals = years.map((_, index) => rows.reduce((sum, row) => sum + row.yearly_amounts[index], 0));
       return <table key={currency} className="cash-flow-table" aria-label={currency}>
-        <caption className="projection-currency">{currency}</caption>
+        <caption className="projection-currency">{messages.projectionCurrencyValues.replace('{currency}', currency)}</caption>
         <thead><tr><th scope="col">{messages.transactionCategory}</th>
           {years.map((year) => <th key={year} scope="col">{year}</th>)}
         </tr></thead>

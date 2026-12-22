@@ -122,6 +122,7 @@ const es: LocaleMessages = {
   netWorthCad: "Saldo (CAD)",
   netWorthMissing: "Saldo no disponible",
   projection: "Proyección",
+  projectionCurrencyValues: "Valores en {currency}",
   projectionStartYear: "Año inicial",
   projectionScenario: "Escenario",
   projectionNoScenarios: "No hay escenarios disponibles.",

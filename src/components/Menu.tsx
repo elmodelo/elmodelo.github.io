@@ -4,7 +4,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import type { LocaleMessages } from '../locales/types';
 import type { SavedTransactionFilter } from '../lib/transactionFilterPresets';
 
-export type AppSection = 'transactions' | 'net-worth' | 'net-worth-charts' | 'cash-flow' | 'uncategorized' | 'preferences' | 'account' | 'imports' | `saved-filter:${string}`;
+export type AppSection = 'transactions' | 'net-worth' | 'net-worth-charts' | 'cash-flow' | 'projection' | 'uncategorized' | 'preferences' | 'account' | 'imports' | `saved-filter:${string}`;
 
 export function savedFilterSection(id: string): AppSection {
   return `saved-filter:${id}`;
@@ -38,6 +38,7 @@ export default function Menu({ messages, section, onSelect, toggleTarget, uncate
     { id: 'transactions', label: messages.transactions },
     { id: 'net-worth', label: messages.netWorth },
     { id: 'cash-flow', label: messages.cashFlow },
+    { id: 'projection', label: messages.projection },
     { id: 'preferences', label: messages.preferences },
     ...(isWriter ? [{ id: 'imports' as const, label: messages.imports }] : []),
     { id: 'account', label: messages.myAccount },

@@ -37,6 +37,7 @@ const NetWorthPanel = lazy(() => import('./components/NetWorthPanel'));
 const NetWorthChartsPanel = lazy(() => import('./components/NetWorthChartsPanel'));
 const ImportStatsPanel = lazy(() => import('./components/ImportStatsPanel'));
 const CashFlowPanel = lazy(() => import('./components/CashFlowPanel'));
+const ProjectionPanel = lazy(() => import('./components/ProjectionPanel'));
 
 function App() {
   const auth = useAuth();
@@ -236,19 +237,21 @@ function Dashboard({
               <NetWorthChartsPanel messages={messages} accounts={accounts} trackedAccountIds={trackedAccountIds}
                 accountsStatus={accountsStatus} onRetryAccounts={retryAccounts} />
             </FeatureBoundary>
-          ) : section === 'cash-flow' ? (
+          ) : section === 'cash-flow' || section === 'projection' ? (
             accountsStatus === 'loading' ? null
               : accountsStatus === 'error' ? (
                 <section className="dashboard-panel" role="alert">
-                  <h1>{messages.cashFlow}</h1>
+                  <h1>{section === 'projection' ? messages.projection : messages.cashFlow}</h1>
                   <p className="form-message form-message-error">{messages.accountsError}</p>
                   <button className="button button-secondary" type="button" onClick={retryAccounts}>
                     {messages.retry}
                   </button>
                 </section>
               ) : <FeatureBoundary messages={messages}>
-                <CashFlowPanel messages={messages} accounts={accounts} cashFlowAccountIds={cashFlowAccountIds}
-                  onCategoriesChanged={() => setCategoryRevision((previous) => previous + 1)} />
+                {section === 'projection'
+                  ? <ProjectionPanel messages={messages} cashFlowAccountIds={cashFlowAccountIds} />
+                  : <CashFlowPanel messages={messages} accounts={accounts} cashFlowAccountIds={cashFlowAccountIds}
+                    onCategoriesChanged={() => setCategoryRevision((previous) => previous + 1)} />}
               </FeatureBoundary>
           ) : section === 'imports' && isWriter ? (
             <FeatureBoundary messages={messages}>

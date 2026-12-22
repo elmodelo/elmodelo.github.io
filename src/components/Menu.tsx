@@ -38,6 +38,7 @@ export default function Menu({ messages, section, onSelect, toggleTarget, uncate
     { id: 'transactions', label: messages.transactions },
     { id: 'net-worth', label: messages.netWorth },
     { id: 'cash-flow', label: messages.cashFlow },
+    { id: 'projection', label: messages.projection },
     { id: 'preferences', label: messages.preferences },
     ...(isWriter ? [{ id: 'imports' as const, label: messages.imports }] : []),
     { id: 'account', label: messages.myAccount },
@@ -88,11 +89,6 @@ export default function Menu({ messages, section, onSelect, toggleTarget, uncate
                 aria-current={section === 'net-worth-charts' ? 'page' : undefined}
                 onClick={() => { onSelect('net-worth-charts'); setExpanded(false); }}>
                 {messages.netWorthCharts}
-              </button>}
-              {item.id === 'cash-flow' && <button type="button" className="menu-button menu-subsection"
-                aria-current={section === 'projection' ? 'page' : undefined}
-                onClick={() => { onSelect('projection'); setExpanded(false); }}>
-                {messages.projection}
               </button>}
               {item.id === 'transactions' && uncategorizedCount > 0 && (
                 <button

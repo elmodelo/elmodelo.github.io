@@ -36,7 +36,7 @@ test('menu renders localized sections, their separator, and the active item', as
       const projectionLabel = locale === 'es' ? 'Proyección' : 'Projection';
       assert.ok(markup.indexOf(`>${labels[2]}</button>`) < markup.indexOf(`>${projectionLabel}</button>`));
       assert.ok(markup.indexOf(`>${projectionLabel}</button>`) < markup.indexOf(`>${labels[3]}</button>`));
-      assert.ok(projectionMarkup.includes(`class="menu-button menu-subsection" aria-current="page">${projectionLabel}</button>`));
+      assert.ok(projectionMarkup.includes(`<div class="menu-item"><button type="button" class="menu-button" aria-current="page">${projectionLabel}</button></div>`));
       assert.match(markup, /aria-current="page">(?:Transactions|Transacciones)<\/button>/);
       assert.match(markup, /menu-item-separated/);
       assert.match(markup, /id="[^"]+" class="menu-items" data-expanded="false"/);

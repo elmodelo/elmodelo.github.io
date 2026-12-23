@@ -1,0 +1,74 @@
+.projection-panel > .scenario-panel {
+  flex-shrink: 0;
+  min-height: calc(var(--tap-target-min) + 2px);
+  max-height: 50dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 20px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.scenario-panel summary {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  min-height: var(--tap-target-min);
+  padding: 12px 16px;
+  background: var(--surface-raised);
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.scenario-panel summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.scenario-body { padding: 16px; }
+.scenario-fields { display: grid; gap: 24px; border: 0; padding: 0; margin: 24px 0 0; min-width: 0; }
+.scenario-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.scenario-panel .form-field { min-width: 0; }
+.scenario-panel .form-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.scenario-panel .form-field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scenario-panel :disabled { opacity: 0.65; }
+.scenario-panel .button { margin: 0; }
+.scenario-section h3 { margin: 0 0 12px; font-size: 1rem; }
+.scenario-section p { margin: 0; }
+.scenario-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.scenario-oneoff { grid-template-columns: minmax(0, 2fr) minmax(80px, 1fr) minmax(0, 1fr) auto auto; }
+.scenario-entry .button { min-height: 48px; }
+.scenario-help { font-size: 13px; }
+.scenario-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 16px -16px -16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+@media (max-width: 800px) {
+  .scenario-oneoff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .scenario-entry { grid-template-columns: minmax(0, 1fr); }
+  .scenario-body { padding: 12px; }
+  .scenario-actions { margin-inline: -12px; margin-bottom: -12px; padding-inline: 12px; }
+}

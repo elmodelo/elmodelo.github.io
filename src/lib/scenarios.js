@@ -1,0 +1,120 @@
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function scenarioYear(params) {
+  return Number.isInteger(params.year_0) && params.year_0 >= 1 && params.year_0 <= 9998
+    ? params.year_0 : new Date().getFullYear();
+}
+
+export function scenarioDraft(scenario) {
+  const params = scenario.params;
+  return {
+    name: scenario.name,
+    average_from: params.average_from ?? '2024-01-01',
+    average_to: params.average_to ?? '2026-12-31',
+    year_0: String(params.year_0 ?? new Date().getFullYear()),
+    inflation: String(params.inflation ?? 3),
+    tax_rate: String(params.tax_rate ?? 0),
+    rate_of_return: {
+      value: String(params.rate_of_return?.value ?? 0),
+      accounts: (params.rate_of_return?.accounts ?? []).map((entry) => ({ ...entry, value: String(entry.value) })),
+    },
+    forced_baseline_amounts: (params.forced_baseline_amounts ?? []).map((entry) => ({ ...entry, value: String(entry.value) })),
+    one_off_expenses: (params.one_off_expenses ?? []).map((entry) => ({ ...entry, year: String(entry.year), amount: String(entry.amount) })),
+  };
+}
+
+function number(value, min = -Infinity, max = Infinity, integer = false) {
+  if (String(value).trim() === '') throw new Error('Missing number');
+  const result = Number(value);
+  if (!Number.isFinite(result) || result < min || result > max || (integer && !Number.isInteger(result))) {
+    throw new Error('Invalid number');
+  }
+  return result;
+}
+
+function date(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))
+    || new Date(value).toISOString().slice(0, 10) !== value || value.startsWith('0000')
+    || value > '9998-12-31') throw new Error('Invalid date');
+  return value;
+}
+
+function unique(entries, key) {
+  if (entries.some((entry) => typeof entry[key] !== 'string' || !entry[key])
+    || new Set(entries.map((entry) => entry[key])).size !== entries.length) throw new Error('Invalid overrides');
+  return entries;
+}
+
+export function scenarioInput(draft, originalParams) {
+  const name = draft.name.trim();
+  if (!name) throw new Error('Missing name');
+  const average_from = date(draft.average_from);
+  const average_to = date(draft.average_to);
+  if (average_from > average_to) throw new Error('Reversed averaging period');
+  return { name, params: {
+    ...originalParams,
+    average_from, average_to,
+    year_0: number(draft.year_0, 1, 9998, true),
+    inflation: number(draft.inflation, -100),
+    tax_rate: number(draft.tax_rate, 0, 100),
+    rate_of_return: {
+      ...originalParams.rate_of_return,
+      value: number(draft.rate_of_return.value),
+      accounts: unique(draft.rate_of_return.accounts.map((entry) => ({ ...entry, value: number(entry.value) })), 'account_id'),
+    },
+    drawdown_strategy: originalParams.drawdown_strategy ?? [],
+    forced_baseline_amounts: unique(draft.forced_baseline_amounts.map((entry) => {
+      const value = number(entry.value, 0);
+      if (value === 0) throw new Error('Positive expense required');
+      return { ...entry, value };
+    }), 'category_id'),
+    one_off_expenses: draft.one_off_expenses.map((entry) => {
+      const amount = number(entry.amount, 0);
+      if (!entry.name.trim() || amount === 0 || typeof entry.enabled !== 'boolean') throw new Error('Invalid one-off expense');
+      return { ...entry, name: entry.name.trim(), year: number(entry.year, 1, 9998, true), amount };
+    }),
+  } };
+}
+
+export function validateScenario(scenario) {
+  if (!scenario || typeof scenario.id !== 'string' || !scenario.id
+    || typeof scenario.name !== 'string' || !scenario.name.trim()
+    || typeof scenario.created_at !== 'string' || !Number.isFinite(Date.parse(scenario.created_at))
+    || !object(scenario.params)) throw new Error('Invalid scenario');
+  if (scenario.params.year_0 !== undefined && (!Number.isInteger(scenario.params.year_0)
+    || scenario.params.year_0 < 1 || scenario.params.year_0 > 9998)) throw new Error('Invalid scenario year');
+  // Validate the editable schema before rendering arrays and controls.
+  scenarioInput(scenarioDraft(scenario), scenario.params);
+  return scenario;
+}
+
+export async function fetchScenarioChoices(client, signal) {
+  async function pages(table, fields, column, value) {
+    const items = [];
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await client.schema('finance').from(table).select(fields)
+        .eq(column, value).order('name').order('id').range(offset, offset + 499).abortSignal(signal);
+      if (error) throw new Error('Scenario choices unavailable', { cause: error });
+      if (!Array.isArray(data) || data.some((entry) => !entry || typeof entry.id !== 'string'
+        || typeof entry.name !== 'string' || (table === 'account' && !['CAD', 'USD'].includes(entry.currency)))) {
+        throw new Error('Invalid scenario choices');
+      }
+      items.push(...data);
+      if (data.length < 500) return items;
+    }
+  }
+  const [accounts, categories] = await Promise.all([
+    pages('account', 'id, name, currency', 'type', 'INVESTMENT'),
+    pages('category', 'id, name', 'cash_flow_type', 'EXPENSE'),
+  ]);
+  return { accounts, categories: categories.filter((entry) => entry.name.trim().toLowerCase() !== 'visa payment') };
+}
+
+export async function saveScenario(client, scenario, input) {
+  const { data, error } = await client.schema('finance').rpc('save_scenario', {
+    p_scenario: scenario.id, p_name: input.name, p_params: input.params,
+    p_expected_name: scenario.name, p_expected_params: scenario.params,
+  });
+  if (error) throw Object.assign(new Error('Scenario save failed', { cause: error }), { code: error.code });
+  return validateScenario(data);
+}

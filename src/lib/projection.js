@@ -1,17 +1,15 @@
+import { validateScenario } from './scenarios.js';
+
 export async function fetchScenarios(client, signal) {
   const scenarios = [];
   const batchSize = 500;
   for (let offset = 0; ; offset += batchSize) {
     const { data, error } = await client.schema('finance').from('scenario')
-      .select('id, created_at').order('created_at').order('id')
+      .select('id, name, created_at, params').order('name').order('id')
       .range(offset, offset + batchSize - 1).abortSignal(signal);
     if (error) throw new Error('Scenarios unavailable', { cause: error });
-    if (!Array.isArray(data) || data.some((scenario) => !scenario
-      || typeof scenario.id !== 'string' || !scenario.id
-      || typeof scenario.created_at !== 'string' || !Number.isFinite(Date.parse(scenario.created_at)))) {
-      throw new Error('Invalid scenarios');
-    }
-    scenarios.push(...data);
+    if (!Array.isArray(data)) throw new Error('Invalid scenarios');
+    scenarios.push(...data.map(validateScenario));
     if (data.length < batchSize) return scenarios;
   }
 }

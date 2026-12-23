@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const mockClient = `
+import { createClient } from '@supabase/supabase-js';
+const defaults = { year_0: 2026, average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3,
+  end_date: '2075-12-31', future_setting: {keep: true} };
+const scenarios = [{id:'default', name:'Default', created_at:'2026-01-01T00:00:00Z', params:defaults},
+  {id:'other', name:'Other', created_at:'2026-01-01T00:00:00Z', params:{...defaults, year_0: 2029}}];
+window.scenarioQA = {requests:[], saveError:null};
+export const supabase = createClient('http://127.0.0.1:54321', 'test-key', {
+  auth: {persistSession:false, autoRefreshToken:false, detectSessionInUrl:false},
+  global: {fetch: async (url, init) => {
+    const path = new URL(url).pathname;
+    const args = init.body ? JSON.parse(init.body) : null;
+    window.scenarioQA.requests.push({path, args, query:new URL(url).search});
+    let data, status=200;
+    if (path.endsWith('/scenario')) data=scenarios;
+    else if (path.endsWith('/account')) data=[{id:'untracked',name:'Untracked investment',currency:'USD'}];
+    else if (path.endsWith('/category')) data=[{id:'travel',name:'Travel'}];
+    else if (path.endsWith('/rpc/save_scenario')) {
+      if (window.scenarioQA.saveError) {data={code:window.scenarioQA.saveError,message:'Rejected'};status=409;}
+      else {
+        const source=scenarios.find(s=>s.id===args.p_scenario);
+        if (args.p_name!==source.name && scenarios.some(s=>s.name===args.p_name)) {data={code:'23505',message:'Name collision'};status=409;}
+        else {
+          data={...source, id:args.p_name===source.name?source.id:crypto.randomUUID(),name:args.p_name,params:args.p_params};
+          const index=scenarios.findIndex(s=>s.id===data.id);
+          if(index<0)scenarios.push(data);else scenarios[index]=data;
+        }
+      }
+    } else if (path.endsWith('/rpc/projection')) data={start_year:args.p_start_year,end_year:2075,
+      rows:['CAD','USD'].flatMap(currency=>Array.from({length:25},(_,i)=>({category_id:String(i),category_name:'Category '+i,currency,
+        yearly_amounts:Array.from({length:2076-args.p_start_year},()=>-1000)})))};
+    else throw new Error('Unexpected request '+path);
+    return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+  }}
+});
+`;
+const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>
+<div id="root"></div><script type="module">
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import ProjectionPanel from '/src/components/ProjectionPanel.tsx';
+import { PermissionsProvider } from '/src/hooks/usePermissions.tsx';
+import { getLocaleMessages } from '/src/locales/index.ts';
+import '/src/index.css';
+import '/src/App.css';
+import '/src/styles/controls.css';
+import '/src/styles/cash-flow.css';
+import '/src/styles/scenario.css';
+const query = new URLSearchParams(location.search);
+const messages = getLocaleMessages(query.get('locale') || 'en');
+window.scenarioMessages = messages;
+createRoot(document.getElementById('root')).render(<PermissionsProvider role={query.get('role') || 'WRITER'}>
+<main className="app-shell" data-theme={query.get('theme') || 'dark'}><header className="app-header" />
+<section className="dashboard-layout"><div className="dashboard-main"><div className="dashboard-content">
+<ProjectionPanel messages={messages} cashFlowAccountIds={['cad']} />
+</div></div></section></main></PermissionsProvider>);
+</script></body></html>`;
+const server = await createServer({
+  root,
+  server: { host: '127.0.0.1', port: 5192, strictPort: true, ws: false },
+  plugins: [{ name: 'scenario-editor-fixture', configureServer(s) {
+    s.middlewares.use(async (req, res, next) => {
+      if (!req.url.startsWith('/__scenario-qa')) return next();
+      res.setHeader('Content-Type', 'text/html');
+      // Vite only transforms JSX in a module with a JSX filename.
+      const page = html.replace('<script type="module">', '<script type="module" src="/__scenario-fixture.jsx"></script><script type="text/plain">');
+      res.end(await s.transformIndexHtml(req.url, page));
+    });
+  }, transform(code, id) { if (id.endsWith('/src/lib/supabaseClient.js')) return {code:mockClient, map:null}; }, resolveId(id) { if (id === '/__scenario-fixture.jsx') return id; },
+  load(id) { if (id === '/__scenario-fixture.jsx') return html.split('<script type="module">')[1].split('</script>')[0]; } }],
+});
+const profile = mkdtempSync('/private/tmp/scenario-chrome-');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+let chrome, socket;
+try {
+  await server.listen();
+  chrome = spawn(process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+    '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+    '--remote-debugging-port=9249', '--user-data-dir=' + profile, 'about:blank',
+  ], { stdio: 'ignore' });
+  let targets;
+  for (let i = 0; i < 60; i++) {
+    try { targets = await (await fetch('http://127.0.0.1:9249/json')).json(); break; }
+    catch { await delay(100); }
+  }
+  assert.ok(targets, 'Chrome did not start');
+  socket = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise(resolve => { socket.onopen = resolve; });
+  let nextId = 0;
+  const pending = new Map();
+  socket.onmessage = event => {
+    const message = JSON.parse(event.data);
+    if (!message.id) return;
+    const { resolve, reject } = pending.get(message.id);
+    pending.delete(message.id);
+    if (message.error) reject(message.error); else resolve(message.result);
+  };
+  const cdp = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluate = async expression => {
+    const result = await cdp('Runtime.evaluate', { expression, returnByValue: true });
+    assert.ok(!result.exceptionDetails, JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  };
+  const waitFor = async expression => {
+    for (let i=0;i<100;i++) { if(await evaluate(expression)) return; await delay(50); }
+    assert.fail('Timed out: '+expression+'; '+await evaluate('document.body.innerText'));
+  };
+  const change = async (selector, value) => {
+    await evaluate(`(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      const prototype = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', {bubbles:true}));
+    })()`);
+    await delay(40);
+  };
+  const click = async key => {
+    await evaluate(`[...document.querySelectorAll('.scenario-panel button')].find(el => el.textContent===window.scenarioMessages[${JSON.stringify(key)}]).click()`);
+    await delay(40);
+  };
+  const submit = async () => { await evaluate("document.querySelector('.scenario-panel form').requestSubmit()"); await delay(80); };
+  const checkActions = async () => {
+    for (const fraction of [0, 0.5, 1]) {
+      const visible = await evaluate(`(() => {
+        const panel = document.querySelector('.scenario-panel');
+        panel.scrollTop = (panel.scrollHeight - panel.clientHeight) * ${fraction};
+        const bounds = panel.getBoundingClientRect();
+        const actions = document.querySelector('.scenario-actions');
+        return [...actions.querySelectorAll('button')].every(button => {
+          const rect = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return rect.top >= bounds.top && rect.bottom <= bounds.bottom
+            && rect.left >= bounds.left && rect.right <= bounds.right && button.contains(hit);
+        });
+      })()`);
+      assert.equal(visible, true, `Save and Cancel remain visible at scroll fraction ${fraction}: ` + (visible ? '' : await evaluate(`
+        JSON.stringify([...document.querySelectorAll('.scenario-panel, .scenario-panel summary, .scenario-actions, .scenario-actions button')]
+          .map(el => ({tag: el.tagName, rect: el.getBoundingClientRect().toJSON()})))
+      `)).toString());
+    }
+    await evaluate("document.querySelector('.scenario-panel').scrollTop=0");
+  };
+  const cases=[[320,740,'en','light','WRITER'],[390,844,'es','dark','READER'],[800,360,'es','light','WRITER'],[1280,800,'en','dark','WRITER']];
+  for (const [width,height,locale,theme,role] of cases) {
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
+    await cdp('Page.navigate',{url:`http://127.0.0.1:5192/__scenario-qa?locale=${locale}&theme=${theme}&role=${role}`});
+    await waitFor("document.querySelectorAll('table').length===2");
+    assert.equal(await evaluate("document.querySelector('details').open"),false);
+    await evaluate("document.querySelector('summary').click()");
+    await waitFor("!!document.querySelector('select[id$=\"-scenario\"]')");
+    assert.equal(await evaluate("[...document.querySelector('select[id$=\"-scenario\"]').options].map(o=>o.text).join(',')"),'Default,Other');
+    assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true,`${width}: no page overflow`);
+    assert.equal(await evaluate("document.querySelector('.panel-scroll').clientHeight>0"),true,'Projection remains visible');
+    assert.equal(await evaluate("document.querySelector('.scenario-fields').matches(':disabled')"),role==='READER');
+    if(role==='READER') {
+      assert.equal(await evaluate("document.querySelector('.scenario-panel button[type=submit]')===null"),true);
+      await change('select[id$="-scenario"]','other');
+      await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2029'");
+    } else {
+      await checkActions();
+      await change('input[id$="-year"]','2030');
+      assert.equal(await evaluate("document.querySelector('table thead th:nth-child(2)').textContent"),'2026','Unsaved year is not applied');
+      await submit();
+      await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2030'");
+      await change('input[id$="-name"]','Copy');
+      assert.equal(await evaluate("document.querySelector('button[type=submit]').textContent===window.scenarioMessages.scenarioSave"),true);
+      await click('scenarioAddAccount');
+      await change('select[id*="-account-"]','untracked');
+      await change('input[id*="-rate-"]','-2.5');
+      await click('scenarioAddBaseline');
+      await change('select[id*="-category-"]','travel');
+      await change('input[id*="-baseline-"]','40000');
+      await click('scenarioAddOneOff');
+      await change('input[id*="-expense-name-"]','Boat');
+      await change('input[id*="-expense-year-"]','2027');
+      await change('input[id*="-expense-amount-"]','100000');
+      await evaluate("document.querySelector('input[type=checkbox]').click()");
+      await checkActions();
+      await submit();
+      await waitFor("document.querySelector('select[id$=\"-scenario\"]').selectedOptions[0].textContent==='Copy'");
+      const saved = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).at(-1).args");
+      assert.equal(saved.p_scenario,'default');
+      assert.deepEqual(saved.p_params.rate_of_return.accounts,[{account_id:'untracked',value:-2.5}]);
+      assert.deepEqual(saved.p_params.forced_baseline_amounts,[{category_id:'travel',value:40000}]);
+      assert.deepEqual(saved.p_params.one_off_expenses,[{name:'Boat',year:2027,amount:100000,enabled:false}]);
+      assert.deepEqual(saved.p_params.future_setting,{keep:true});
+      assert.equal(saved.p_params.end_date,'2075-12-31');
+      // Editing a copy must not change the original scenario.
+      await change('input[id$="-name"]','Default');
+      await submit();
+      await waitFor("document.querySelector('[role=alert]')?.textContent.includes(window.scenarioMessages.scenarioNameConflict)");
+      await click('cancel');
+      await change('input[id$="-tax"]','20');
+      await evaluate("window.scenarioQA.saveError='40001'");
+      await submit();
+      await waitFor("document.querySelector('[role=alert]')?.textContent.includes(window.scenarioMessages.scenarioConflict)");
+      assert.equal(await evaluate("document.querySelector('input[id$=\"-tax\"]').value"),'20','Conflict preserves edits');
+      // Native confirmation is stubbed so both decisions can be exercised.
+      await evaluate("window.confirm=()=>false");
+      await change('select[id$="-scenario"]','other');
+      assert.equal(await evaluate("document.querySelector('select[id$=\"-scenario\"]').selectedOptions[0].textContent"),'Copy');
+      await evaluate("window.confirm=()=>true");
+      await change('select[id$="-scenario"]','default');
+      await waitFor("document.querySelector('input[id$=\"-name\"]').value==='Default'");
+      assert.equal(await evaluate("document.querySelector('input[id$=\"-tax\"]').value"),'0');
+      await waitFor("document.querySelector('button[type=submit]').disabled");
+    }
+    const scrolling=await evaluate(`(() => {
+      const panel=document.querySelector('.panel-scroll');panel.scrollLeft=400;panel.scrollTop=100;
+      return panel.scrollLeft>0 && panel.scrollTop>0;
+    })()`);
+    assert.equal(scrolling,true,`${width}: table scrolls with editor expanded`);
+    console.log(`PASS ${width}x${height} ${locale} ${theme} ${role}: scenario editing, selection and scrolling`);
+  }
+
+} finally {
+  socket?.close();
+  if (chrome && chrome.exitCode === null) {
+    const exited = new Promise(resolve => chrome.once('exit', resolve));
+    chrome.kill();
+    await exited;
+  }
+  await server.close();
+  rmSync(profile, { recursive: true, force: true });
+}

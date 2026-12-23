@@ -27,6 +27,7 @@ import './styles/navigation.css';
 import './styles/preferences.css';
 import './styles/transactions.css';
 import './styles/cash-flow.css';
+import './styles/scenario.css';
 import './styles/net-worth.css';
 import './styles/imports.css';
 

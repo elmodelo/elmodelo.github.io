@@ -42,16 +42,17 @@ test('malformed projections and RPC errors are rejected', async () => {
 
 test('scenario choices are ordered, paginated and validated', async () => {
   const firstPage = Array.from({ length: 500 }, (_, index) => ({
-    id: `scenario-${index}`, created_at: '2024-01-01T00:00:00Z',
+    id: `scenario-${index}`, name: `Scenario ${index}`, params: {}, created_at: '2024-01-01T00:00:00Z',
   }));
-  const last = { id: 'scenario-last', created_at: '2025-01-01T00:00:00Z' };
+  const last = { id: 'scenario-last', name: 'Last', params: {}, created_at: '2025-01-01T00:00:00Z' };
   const signal = new AbortController().signal;
   let requests = 0;
   const client = createClient('http://127.0.0.1:54321', 'test-key', {
     global: { fetch: async (url, init) => {
       const request = new URL(url);
       assert.equal(request.pathname, '/rest/v1/scenario');
-      assert.equal(request.searchParams.get('order'), 'created_at.asc,id.asc');
+      assert.equal(request.searchParams.get('order'), 'name.asc,id.asc');
+      assert.equal(request.searchParams.get('select'), 'id,name,created_at,params');
       assert.equal(request.searchParams.get('offset'), String(requests * 500));
       assert.equal(request.searchParams.get('limit'), '500');
       assert.equal(new Headers(init.headers).get('accept-profile'), 'finance');
@@ -100,7 +101,7 @@ test('localized projection table reverses expense signs and totals every categor
       }
       const panel = renderToStaticMarkup(createElement(ProjectionPanel, { messages, cashFlowAccountIds: [] }));
       assert.ok(panel.includes(messages.cashFlowNoAccounts));
-      assert.ok(panel.includes(`value="${new Date().getFullYear()}"`));
+      assert.ok(!panel.includes(messages.applyFilters));
     }
   } finally { await server.close(); }
 });

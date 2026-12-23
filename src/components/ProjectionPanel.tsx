@@ -3,6 +3,9 @@ import type { LocaleMessages } from '../locales/types';
 import { fetchProjection, fetchScenarios } from '../lib/projection';
 import { supabase } from '../lib/supabaseClient';
 import LoadingDialog from './LoadingDialog';
+import ScenarioPanel from './ScenarioPanel';
+import { scenarioYear } from '../lib/scenarios';
+import type { Scenario } from '../lib/scenarioTypes';
 
 interface ProjectionRow {
   category_id: string;
@@ -22,21 +25,13 @@ interface Props {
   cashFlowAccountIds: string[];
 }
 
-interface Scenario {
-  id: string;
-  created_at: string;
-}
-
 export default function ProjectionPanel(props: Props) {
   return <ProjectionWorkspace key={JSON.stringify(props.cashFlowAccountIds)} {...props} />;
 }
 
 function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
   const titleId = useId();
-  const yearId = useId();
-  const scenarioId = useId();
-  const [yearText, setYearText] = useState(String(new Date().getFullYear()));
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [saved, setSaved] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [scenarioAttempt, setScenarioAttempt] = useState(0);
   const [scenarios, setScenarios] = useState<{ items: Scenario[]; error: boolean } | null>(null);
@@ -44,6 +39,7 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
   const [result, setResult] = useState<{ key: string; data: Projection | null; error: boolean } | null>(null);
   const selectedScenario = scenarios?.items.find((scenario) => scenario.id === selectedId) ?? scenarios?.items[0];
   const selectedScenarioId = selectedScenario?.id;
+  const year = scenarioYear(selectedScenario?.params ?? {});
   const requestKey = `${selectedScenarioId ?? ''}:${year}:${attempt}`;
   const busy = cashFlowAccountIds.length > 0 && !!selectedScenarioId && result?.key !== requestKey;
 
@@ -84,29 +80,15 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
   return <section className="dashboard-panel cash-flow-panel projection-panel" aria-labelledby={titleId}>
     <div className="cash-flow-heading">
       <h1 id={titleId}>{messages.projection}</h1>
-      <div className="projection-controls">
-        <div className="cash-flow-year projection-scenario">
-          <label htmlFor={scenarioId}>{messages.projectionScenario}</label>
-          <select id={scenarioId} value={selectedScenario?.id ?? ''} disabled={!scenarios || scenarios.error || !scenarios.items.length}
-            onChange={(event) => setSelectedId(event.target.value)}>
-            {!selectedScenario && <option value="">{scenarios ? messages.projectionNoScenarios : messages.loadingProjection}</option>}
-            {scenarios?.items.map((scenario) => <option key={scenario.id} value={scenario.id}>
-              {new Intl.DateTimeFormat(messages.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(scenario.created_at))} · {scenario.id}
-            </option>)}
-          </select>
-        </div>
-        <form className="cash-flow-year" onSubmit={(event) => {
-          event.preventDefault();
-          const value = Number(yearText);
-          if (Number.isInteger(value) && value >= 1 && value <= 9998) setYear(value);
-        }}>
-          <label htmlFor={yearId}>{messages.projectionStartYear}</label>
-          <input id={yearId} type="number" min="1" max="9998" required value={yearText}
-            onChange={(event) => setYearText(event.target.value)} />
-          <button type="submit" className="button button-secondary">{messages.applyFilters}</button>
-        </form>
-      </div>
     </div>
+    {selectedScenario && scenarios && <ScenarioPanel messages={messages} scenarios={scenarios.items} selected={selectedScenario}
+      onSelect={(id) => { setSelectedId(id); setSaved(false); }}
+      onSaved={(scenario) => {
+        setScenarios({ items: [...scenarios.items.filter((item) => item.id !== scenario.id), scenario]
+          .sort((a, b) => a.name.localeCompare(b.name, messages.language)), error: false });
+        setSelectedId(scenario.id); setAttempt((value) => value + 1); setSaved(true);
+      }} onReload={() => { setSaved(false); setScenarios(null); setScenarioAttempt((value) => value + 1); }} />}
+    {saved && <p role="status">{messages.scenarioSaved}</p>}
     <LoadingDialog label={messages.loadingProjection} open={!scenarios || busy} />
     {scenarios?.error ? <div role="alert">
       <p className="form-message form-message-error">{messages.projectionScenariosError}</p>

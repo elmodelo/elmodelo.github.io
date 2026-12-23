@@ -101,7 +101,7 @@ test('scenario saves carry the original snapshot, preserve conflict/name/permiss
   await assert.rejects(saveScenario(clientFor(() => response(null)), scenario, input));
 });
 
-test('scenario form renders named choices and all saved settings in both locales, with reader controls disabled', async () => {
+test('scenario form renders the supplied scenario without a selector in both locales, with reader controls disabled', async () => {
   env.VITE_SUPABASE_URL = 'http://127.0.0.1:54321';
   env.VITE_SUPABASE_ANON_KEY = 'test-key';
   const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
@@ -112,11 +112,12 @@ test('scenario form renders named choices and all saved settings in both locales
     const selected = { ...scenario, params: scenarioInput(scenarioDraft(scenario), scenario.params).params };
     for (const locale of ['en', 'es']) {
       const messages = getLocaleMessages(locale);
-      const props = { messages, scenarios: [selected], selected, onSelect() {}, onSaved() {}, onReload() {},
+      const props = { messages, selected, onSaved() {}, onReload() {}, onClose() {},
         choices: { accounts: [], categories: [] } };
       const render = (role) => renderToStaticMarkup(createElement(PermissionsProvider, { role }, createElement(ScenarioEditor, props)));
       const writer = render('WRITER');
-      assert.ok(writer.includes('<option value="original" selected="">Default</option>'));
+      assert.doesNotMatch(writer, /scenario-selector/);
+      assert.match(writer, /value="Default"/);
       for (const key of ['scenarioName', 'projectionStartYear', 'scenarioAverageFrom', 'scenarioAverageTo', 'scenarioInflation',
         'scenarioReturn', 'scenarioTax', 'scenarioAccountReturns', 'scenarioForcedBaselines', 'scenarioOneOffs', 'scenarioDrawdown', 'scenarioSaveChanges']) {
         assert.ok(writer.includes(messages[key]), key);
@@ -128,8 +129,9 @@ test('scenario form renders named choices and all saved settings in both locales
       assert.match(reader, /<fieldset[^>]*disabled/);
       assert.doesNotMatch(reader, /type="submit"/);
       const panel = renderToStaticMarkup(createElement(ScenarioPanel, props));
-      assert.match(panel, /<details class="scenario-panel">/);
-      assert.doesNotMatch(panel, /<details[^>]*open/);
+      assert.match(panel, /<dialog class="scenario-panel" aria-labelledby=/);
+      assert.ok(panel.includes(messages.scenarioSettings));
+      assert.doesNotMatch(panel, /<details/);
     }
   } finally { await server.close(); }
 });

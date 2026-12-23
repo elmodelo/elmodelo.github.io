@@ -121,6 +121,7 @@ export interface LocaleMessages {
   netWorthCad: string;
   netWorthMissing: string;
   scenarioSettings: string;
+  scenarioParametersButton: string;
   scenarioName: string;
   scenarioAverageFrom: string;
   scenarioAverageTo: string;

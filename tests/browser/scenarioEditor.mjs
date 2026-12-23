@@ -133,7 +133,7 @@ try {
   const checkActions = async () => {
     for (const fraction of [0, 0.5, 1]) {
       const visible = await evaluate(`(() => {
-        const panel = document.querySelector('.scenario-panel');
+        const panel = document.querySelector('.scenario-body');
         panel.scrollTop = (panel.scrollHeight - panel.clientHeight) * ${fraction};
         const bounds = panel.getBoundingClientRect();
         const actions = document.querySelector('.scenario-actions');
@@ -145,34 +145,46 @@ try {
         });
       })()`);
       assert.equal(visible, true, `Save and Cancel remain visible at scroll fraction ${fraction}: ` + (visible ? '' : await evaluate(`
-        JSON.stringify([...document.querySelectorAll('.scenario-panel, .scenario-panel summary, .scenario-actions, .scenario-actions button')]
+        JSON.stringify([...document.querySelectorAll('.scenario-panel, .scenario-heading, .scenario-actions, .scenario-actions button')]
           .map(el => ({tag: el.tagName, rect: el.getBoundingClientRect().toJSON()})))
       `)).toString());
     }
-    await evaluate("document.querySelector('.scenario-panel').scrollTop=0");
+    await evaluate("document.querySelector('.scenario-body').scrollTop=0");
   };
   const cases=[[320,740,'en','light','WRITER'],[390,844,'es','dark','READER'],[800,360,'es','light','WRITER'],[1280,800,'en','dark','WRITER']];
   for (const [width,height,locale,theme,role] of cases) {
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
     await cdp('Page.navigate',{url:`http://127.0.0.1:5192/__scenario-qa?locale=${locale}&theme=${theme}&role=${role}`});
     await waitFor("document.querySelectorAll('table').length===2");
-    assert.equal(await evaluate("document.querySelector('details').open"),false);
-    await evaluate("document.querySelector('summary').click()");
-    await waitFor("!!document.querySelector('select[id$=\"-scenario\"]')");
-    assert.equal(await evaluate("[...document.querySelector('select[id$=\"-scenario\"]').options].map(o=>o.text).join(',')"),'Default,Other');
+    assert.equal(await evaluate("document.querySelector('dialog.scenario-panel')===null"),true);
+    assert.equal(await evaluate("[...document.querySelector('.projection-scenario-select').options].map(o=>o.text).join(',')"),'Default,Other');
+    await change('.projection-scenario-select','other');
+    await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2029'");
+    assert.equal(await evaluate("document.querySelector('dialog.scenario-panel')===null"),true,'Quick switching does not open the editor');
+    await change('.projection-scenario-select','default');
+    await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2026'");
+    await evaluate("document.querySelector('.scenario-open-button').click()");
+    await waitFor("document.querySelector('dialog.scenario-panel')?.matches(':modal')");
+    await waitFor("!!document.querySelector('input[id$=\"-name\"]')");
+    assert.equal(await evaluate("document.querySelector('.scenario-selector')===null"),true,'Scenario selection belongs to ProjectionPanel');
+    assert.equal(await evaluate("window.scenarioQA.requests.filter(request => request.path.endsWith('/scenario')).length"),1,'The modal reuses the loaded scenario');
+    assert.equal(await evaluate("document.querySelector('input[id$=\"-name\"]').value"),'Default');
     assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth"),true,`${width}: no page overflow`);
     assert.equal(await evaluate("document.querySelector('.panel-scroll').clientHeight>0"),true,'Projection remains visible');
     assert.equal(await evaluate("document.querySelector('.scenario-fields').matches(':disabled')"),role==='READER');
     if(role==='READER') {
       assert.equal(await evaluate("document.querySelector('.scenario-panel button[type=submit]')===null"),true);
-      await change('select[id$="-scenario"]','other');
-      await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2029'");
     } else {
       await checkActions();
       await change('input[id$="-year"]','2030');
       assert.equal(await evaluate("document.querySelector('table thead th:nth-child(2)').textContent"),'2026','Unsaved year is not applied');
       await submit();
       await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2030'");
+      await waitFor("document.querySelector('dialog.scenario-panel')===null");
+      assert.equal(await evaluate("document.activeElement.matches('.scenario-open-button')"),true,'Saving closes the modal and restores focus');
+      assert.equal(await evaluate("document.querySelector('.projection-scenario-select').options.length"),2,'Updating a scenario does not duplicate its option');
+      await evaluate("document.querySelector('.scenario-open-button').click()");
+      await waitFor("!!document.querySelector('input[id$=\"-name\"]')");
       await change('input[id$="-name"]','Copy');
       assert.equal(await evaluate("document.querySelector('button[type=submit]').textContent===window.scenarioMessages.scenarioSave"),true);
       await click('scenarioAddAccount');
@@ -188,7 +200,9 @@ try {
       await evaluate("document.querySelector('input[type=checkbox]').click()");
       await checkActions();
       await submit();
-      await waitFor("document.querySelector('select[id$=\"-scenario\"]').selectedOptions[0].textContent==='Copy'");
+      await waitFor("document.querySelector('.projection-scenario-select').selectedOptions[0].textContent==='Copy'");
+      assert.equal(await evaluate("document.querySelector('.projection-scenario-select').selectedOptions[0].textContent"),'Copy','A new scenario is selected in the projection dropdown');
+      assert.equal(await evaluate("document.querySelector('.projection-scenario-select').options.length"),3);
       const saved = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).at(-1).args");
       assert.equal(saved.p_scenario,'default');
       assert.deepEqual(saved.p_params.rate_of_return.accounts,[{account_id:'untracked',value:-2.5}]);
@@ -196,11 +210,19 @@ try {
       assert.deepEqual(saved.p_params.one_off_expenses,[{name:'Boat',year:2027,amount:100000,enabled:false}]);
       assert.deepEqual(saved.p_params.future_setting,{keep:true});
       assert.equal(saved.p_params.end_date,'2075-12-31');
+      await waitFor("document.querySelector('dialog.scenario-panel')===null");
+      await evaluate("document.querySelector('.scenario-open-button').click()");
+      await waitFor("!!document.querySelector('input[id$=\"-name\"]')");
       // Editing a copy must not change the original scenario.
       await change('input[id$="-name"]','Default');
       await submit();
       await waitFor("document.querySelector('[role=alert]')?.textContent.includes(window.scenarioMessages.scenarioNameConflict)");
+      assert.equal(await evaluate("document.querySelector('.scenario-panel').matches(':modal')"),true,'Failed saves keep the modal open');
       await click('cancel');
+      await waitFor("document.querySelector('dialog.scenario-panel')===null");
+      assert.equal(await evaluate("document.activeElement.matches('.scenario-open-button')"),true,'Focus returns to opener');
+      await evaluate("document.querySelector('.scenario-open-button').click()");
+      await waitFor("!!document.querySelector('input[id$=\"-tax\"]')");
       await change('input[id$="-tax"]','20');
       await evaluate("window.scenarioQA.saveError='40001'");
       await submit();
@@ -208,19 +230,19 @@ try {
       assert.equal(await evaluate("document.querySelector('input[id$=\"-tax\"]').value"),'20','Conflict preserves edits');
       // Native confirmation is stubbed so both decisions can be exercised.
       await evaluate("window.confirm=()=>false");
-      await change('select[id$="-scenario"]','other');
-      assert.equal(await evaluate("document.querySelector('select[id$=\"-scenario\"]').selectedOptions[0].textContent"),'Copy');
+      await evaluate("document.querySelector('.scenario-panel').dispatchEvent(new Event('cancel', {cancelable:true}))");
+      assert.equal(await evaluate("document.querySelector('.scenario-panel').matches(':modal')"),true,'Dismissal preserves unsaved edits when declined');
+      assert.equal(await evaluate("document.querySelector('input[id$=\"-name\"]').value"),'Copy');
       await evaluate("window.confirm=()=>true");
-      await change('select[id$="-scenario"]','default');
-      await waitFor("document.querySelector('input[id$=\"-name\"]').value==='Default'");
-      assert.equal(await evaluate("document.querySelector('input[id$=\"-tax\"]').value"),'0');
-      await waitFor("document.querySelector('button[type=submit]').disabled");
     }
+    await evaluate("document.querySelector('.scenario-heading button').click()");
+    await waitFor("document.querySelector('dialog.scenario-panel')===null");
+    assert.equal(await evaluate("document.activeElement.matches('.scenario-open-button')"),true,'Close restores focus');
     const scrolling=await evaluate(`(() => {
       const panel=document.querySelector('.panel-scroll');panel.scrollLeft=400;panel.scrollTop=100;
       return panel.scrollLeft>0 && panel.scrollTop>0;
     })()`);
-    assert.equal(scrolling,true,`${width}: table scrolls with editor expanded`);
+    assert.equal(scrolling,true,`${width}: table scrolls after closing the modal`);
     console.log(`PASS ${width}x${height} ${locale} ${theme} ${role}: scenario editing, selection and scrolling`);
   }
 

@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { HTMLInputTypeAttribute } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import type { HTMLInputTypeAttribute, Ref } from 'react';
 import type { LocaleMessages } from '../locales/types';
 import type { Scenario, ScenarioChoices } from '../lib/scenarioTypes';
 import { fetchScenarioChoices, saveScenario, scenarioDraft, scenarioInput } from '../lib/scenarios';
@@ -8,17 +8,27 @@ import { supabase } from '../lib/supabaseClient';
 
 interface Props {
   messages: LocaleMessages;
-  scenarios: Scenario[];
   selected: Scenario;
-  onSelect: (id: string) => void;
   onSaved: (scenario: Scenario) => void;
   onReload: () => void;
+  onClose: () => void;
 }
 
+interface EditorHandle { requestClose: () => void; }
+
 export default function ScenarioPanel(props: Props) {
+  const titleId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const editor = useRef<EditorHandle>(null);
   const [choices, setChoices] = useState<ScenarioChoices | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const requestClose = () => { if (editor.current) editor.current.requestClose(); else props.onClose(); };
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -27,8 +37,13 @@ export default function ScenarioPanel(props: Props) {
     }).catch(() => { if (active) setError(true); });
     return () => { active = false; controller.abort(); };
   }, [attempt]);
-  return <details className="scenario-panel">
-    <summary>{props.messages.scenarioSettings} · {props.selected.name}</summary>
+  return <dialog ref={dialog} className="scenario-panel" aria-labelledby={titleId}
+    onCancel={(event) => { event.preventDefault(); requestClose(); }}>
+    <div className="scenario-heading">
+      <h2 id={titleId}>{props.messages.scenarioSettings}</h2>
+      <button type="button" className="text-button" aria-label={props.messages.close}
+        onClick={requestClose}>×</button>
+    </div>
     <div className="scenario-body">
       {error ? <div role="alert">
         <p className="form-message form-message-error">{props.messages.scenarioChoicesError}</p>
@@ -37,9 +52,9 @@ export default function ScenarioPanel(props: Props) {
         }}>{props.messages.retry}</button>
       </div> : !choices && <p role="status">{props.messages.scenarioLoadingChoices}</p>}
       <ScenarioEditor key={JSON.stringify([props.selected.id, props.selected.name, props.selected.params])}
-        {...props} choices={choices} />
+        {...props} ref={editor} choices={choices} />
     </div>
-  </details>;
+  </dialog>;
 }
 
 function Field({ id, label, value, onChange, type = 'number', min, max, step = 'any' }: {
@@ -53,8 +68,9 @@ function Field({ id, label, value, onChange, type = 'number', min, max, step = '
   </div>;
 }
 
-export function ScenarioEditor({ messages, scenarios, selected, onSelect, onSaved, onReload, choices }: Props & {
+export function ScenarioEditor({ messages, selected, onSaved, onReload, onClose, choices, ref }: Props & {
   choices: ScenarioChoices | null;
+  ref?: Ref<EditorHandle>;
 }) {
   const id = useId();
   const { isWriter } = usePermissions();
@@ -66,6 +82,9 @@ export function ScenarioEditor({ messages, scenarios, selected, onSelect, onSave
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const copying = draft.name.trim() !== selected.name;
   const confirmDiscard = () => !dirty || window.confirm(messages.scenarioDiscard);
+  useImperativeHandle(ref, () => ({ requestClose: () => {
+    if (!pending.current && confirmDiscard()) onClose();
+  } }));
   useEffect(() => {
     if (!dirty || !isWriter) return;
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -93,14 +112,6 @@ export function ScenarioEditor({ messages, scenarios, selected, onSelect, onSave
             : code === '22023' ? messages.scenarioInvalid : messages.scenarioSaveError);
     } finally { pending.current = false; setSaving(false); }
   }}>
-    <div className="form-field scenario-selector">
-      <label htmlFor={`${id}-scenario`}>{messages.projectionScenario}</label>
-      <select id={`${id}-scenario`} value={selected.id} disabled={saving} onChange={(event) => {
-        if (confirmDiscard()) onSelect(event.target.value);
-      }}>
-        {scenarios.map((scenario) => <option key={scenario.id} value={scenario.id}>{scenario.name}</option>)}
-      </select>
-    </div>
     <fieldset className="scenario-fields" disabled={!isWriter || saving || !choices}>
       <div className="scenario-grid">
         <Field id={`${id}-name`} label={messages.scenarioName} type="text" value={draft.name}
@@ -202,8 +213,8 @@ export function ScenarioEditor({ messages, scenarios, selected, onSelect, onSave
         onClick={() => { if (confirmDiscard()) onReload(); }}>{messages.scenarioReload}</button>}
     </div>}
     {isWriter && <div className="scenario-actions">
-      <button type="button" className="button button-secondary" disabled={saving || !dirty}
-        onClick={() => { setDraft(scenarioDraft(selected)); setError(''); }}>{messages.cancel}</button>
+      <button type="button" className="button button-secondary" disabled={saving}
+        onClick={onClose}>{messages.cancel}</button>
       <button type="submit" className="button button-primary" disabled={saving || !choices || !dirty}>
         {saving ? messages.scenarioSaving : copying ? messages.scenarioSave : messages.scenarioSaveChanges}
       </button>

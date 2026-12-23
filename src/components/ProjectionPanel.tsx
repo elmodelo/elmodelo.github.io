@@ -31,7 +31,9 @@ export default function ProjectionPanel(props: Props) {
 
 function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
   const titleId = useId();
+  const scenarioId = useId();
   const [saved, setSaved] = useState(false);
+  const [editingScenario, setEditingScenario] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [scenarioAttempt, setScenarioAttempt] = useState(0);
   const [scenarios, setScenarios] = useState<{ items: Scenario[]; error: boolean } | null>(null);
@@ -42,6 +44,7 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
   const year = scenarioYear(selectedScenario?.params ?? {});
   const requestKey = `${selectedScenarioId ?? ''}:${year}:${attempt}`;
   const busy = cashFlowAccountIds.length > 0 && !!selectedScenarioId && result?.key !== requestKey;
+  const selectScenario = (id: string) => { setSelectedId(id); setSaved(false); };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -80,13 +83,26 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
   return <section className="dashboard-panel cash-flow-panel projection-panel" aria-labelledby={titleId}>
     <div className="cash-flow-heading">
       <h1 id={titleId}>{messages.projection}</h1>
+      <div className="cash-flow-year projection-scenario-controls">
+        <label htmlFor={scenarioId}>{messages.projectionScenario}</label>
+        <select id={scenarioId} className="projection-scenario-select" value={selectedScenarioId ?? ''}
+          disabled={!scenarios || scenarios.error || !scenarios.items.length}
+          onChange={(event) => selectScenario(event.target.value)}>
+          {!selectedScenario && <option value="">{scenarios ? messages.projectionNoScenarios : messages.loadingProjection}</option>}
+          {scenarios?.items.map((scenario) => <option key={scenario.id} value={scenario.id}>{scenario.name}</option>)}
+        </select>
+        <button type="button" className="button button-secondary scenario-open-button" aria-haspopup="dialog"
+          disabled={!selectedScenario} onClick={(event) => { event.currentTarget.focus(); setEditingScenario(true); }}>
+          {messages.scenarioParametersButton}
+        </button>
+      </div>
     </div>
-    {selectedScenario && scenarios && <ScenarioPanel messages={messages} scenarios={scenarios.items} selected={selectedScenario}
-      onSelect={(id) => { setSelectedId(id); setSaved(false); }}
+    {editingScenario && selectedScenario && scenarios && <ScenarioPanel messages={messages} selected={selectedScenario}
+      onClose={() => setEditingScenario(false)}
       onSaved={(scenario) => {
         setScenarios({ items: [...scenarios.items.filter((item) => item.id !== scenario.id), scenario]
           .sort((a, b) => a.name.localeCompare(b.name, messages.language)), error: false });
-        setSelectedId(scenario.id); setAttempt((value) => value + 1); setSaved(true);
+        setSelectedId(scenario.id); setAttempt((value) => value + 1); setSaved(true); setEditingScenario(false);
       }} onReload={() => { setSaved(false); setScenarios(null); setScenarioAttempt((value) => value + 1); }} />}
     {saved && <p role="status">{messages.scenarioSaved}</p>}
     <LoadingDialog label={messages.loadingProjection} open={!scenarios || busy} />

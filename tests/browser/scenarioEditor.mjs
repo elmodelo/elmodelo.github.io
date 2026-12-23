@@ -18,6 +18,11 @@ export const supabase = createClient('http://127.0.0.1:54321', 'test-key', {
     const path = new URL(url).pathname;
     const args = init.body ? JSON.parse(init.body) : null;
     window.scenarioQA.requests.push({path, args, query:new URL(url).search});
+    if (path.endsWith('/rpc/projection')) {
+      if (window.scenarioQA.holdProjection) await new Promise(resolve => { window.scenarioQA.releaseProjection = resolve; });
+      if (window.scenarioQA.projectionError) return new Response(JSON.stringify({code:'22023',message:'Projection failed'}),
+        {status:409,headers:{'content-type':'application/json'}});
+    }
     let data, status=200;
     if (path.endsWith('/scenario')) data=scenarios;
     else if (path.endsWith('/account')) data=[{id:'untracked',name:'Untracked investment',currency:'USD'}];
@@ -47,6 +52,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import ProjectionPanel from '/src/components/ProjectionPanel.tsx';
 import { PermissionsProvider } from '/src/hooks/usePermissions.tsx';
+import { LoadingDialogProvider } from '/src/components/LoadingDialog.tsx';
 import { getLocaleMessages } from '/src/locales/index.ts';
 import '/src/index.css';
 import '/src/App.css';
@@ -56,11 +62,12 @@ import '/src/styles/scenario.css';
 const query = new URLSearchParams(location.search);
 const messages = getLocaleMessages(query.get('locale') || 'en');
 window.scenarioMessages = messages;
-createRoot(document.getElementById('root')).render(<PermissionsProvider role={query.get('role') || 'WRITER'}>
+const Provider = query.has('spinner') ? LoadingDialogProvider : React.Fragment;
+createRoot(document.getElementById('root')).render(<Provider><PermissionsProvider role={query.get('role') || 'WRITER'}>
 <main className="app-shell" data-theme={query.get('theme') || 'dark'}><header className="app-header" />
 <section className="dashboard-layout"><div className="dashboard-main"><div className="dashboard-content">
 <ProjectionPanel messages={messages} cashFlowAccountIds={['cad']} />
-</div></div></section></main></PermissionsProvider>);
+</div></div></section></main></PermissionsProvider></Provider>);
 </script></body></html>`;
 const server = await createServer({
   root,
@@ -246,6 +253,35 @@ try {
     console.log(`PASS ${width}x${height} ${locale} ${theme} ${role}: scenario editing, selection and scrolling`);
   }
 
+  await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?spinner=1'});
+  await waitFor("document.querySelectorAll('table').length===2 && !document.querySelector('[inert]')");
+  await evaluate(`
+    window.previousTable=document.querySelector('table');
+    window.previousScroll=document.querySelector('.panel-scroll');
+    window.previousScroll.scrollLeft=320;
+    window.previousScroll.scrollTop=100;
+    window.scenarioQA.holdProjection=true;
+  `);
+  await change('.projection-scenario-select','other');
+  await waitFor("document.querySelector('.LoadingDialog').open");
+  assert.equal(await evaluate("document.querySelector('table')===window.previousTable"),true,'The previous table stays mounted while loading');
+  assert.equal(await evaluate("document.querySelector('table thead th:nth-child(2)').textContent"),'2026','The previous year remains visible until new data arrive');
+  assert.equal(await evaluate("window.previousScroll.scrollLeft"),320,'Horizontal scroll position is preserved');
+  assert.equal(await evaluate("window.previousScroll.scrollTop"),100,'Vertical scroll position is preserved');
+  assert.equal(await evaluate("window.previousScroll.getAttribute('aria-busy')"),'true');
+  await evaluate("window.scenarioQA.releaseProjection()");
+  await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2029' && !document.querySelector('[inert]')");
+  assert.equal(await evaluate("document.querySelector('table')===window.previousTable"),true,'New results update the existing table');
+  await evaluate("window.scenarioQA.projectionError=true");
+  await change('.projection-scenario-select','default');
+  await waitFor("document.querySelector('.LoadingDialog').open");
+  await evaluate("window.scenarioQA.releaseProjection()");
+  await waitFor("!!document.querySelector('[role=alert]') && !document.querySelector('[inert]')");
+  assert.equal(await evaluate("document.querySelector('table thead th:nth-child(2)').textContent"),'2029','A failed request keeps the last successful data');
+  assert.equal(await evaluate("window.previousScroll.getAttribute('aria-busy')"),'false');
+  await evaluate("window.scenarioQA.projectionError=false; window.scenarioQA.holdProjection=false; document.querySelector('[role=alert] button').click()");
+  await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2026' && !document.querySelector('[inert]')");
+  console.log('PASS projection refresh: previous data and scroll position remain visible behind the spinner; failed requests retain data and can be retried.');
 } finally {
   socket?.close();
   if (chrome && chrome.exitCode === null) {

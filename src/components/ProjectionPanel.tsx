@@ -73,7 +73,7 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
         });
         if (active) setResult({ key: requestKey, data, error: false });
       } catch {
-        if (active) setResult({ key: requestKey, data: null, error: true });
+        if (active) setResult((previous) => ({ key: requestKey, data: previous?.data ?? null, error: true }));
       }
     }
     void load();
@@ -112,25 +112,26 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
         setScenarios(null); setScenarioAttempt((value) => value + 1);
       }}>{messages.retry}</button>
     </div> : scenarios && !scenarios.items.length ? <p>{messages.projectionNoScenarios}</p>
-      : !scenarios ? (!cashFlowAccountIds.length ? <p>{messages.cashFlowNoAccounts}</p> : null)
-      : !cashFlowAccountIds.length ? <p>{messages.cashFlowNoAccounts}</p> : <>
-      {!busy && result?.error ? <div role="alert">
+      : !cashFlowAccountIds.length ? <p>{messages.cashFlowNoAccounts}</p> : null}
+    {cashFlowAccountIds.length > 0 && <>
+      {!busy && result?.error && <div role="alert">
         <p className="form-message form-message-error">{messages.projectionError}</p>
         <button type="button" className="button button-secondary" onClick={() => setAttempt((value) => value + 1)}>{messages.retry}</button>
-      </div> : !busy && result?.data && (year > result.data.end_year
+      </div>}
+      {result?.data && (result.data.start_year > result.data.end_year
         ? <p>{messages.projectionAfterEnd}</p>
         : !result.data.rows.length ? <p>{messages.projectionEmpty}</p>
-          : <ProjectionTable messages={messages} data={result.data} />)}
+          : <ProjectionTable messages={messages} data={result.data} busy={busy || !scenarios} />)}
     </>}
   </section>;
 }
 
-export function ProjectionTable({ messages, data }: { messages: LocaleMessages; data: Projection }) {
+export function ProjectionTable({ messages, data, busy = false }: { messages: LocaleMessages; data: Projection; busy?: boolean }) {
   const formatter = new Intl.NumberFormat(messages.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const formatExpense = (amount: number) => formatter.format(-amount || 0);
   const years = Array.from({ length: data.end_year - data.start_year + 1 }, (_, index) => data.start_year + index);
   const currencies = [...new Set(data.rows.map((row) => row.currency))];
-  return <div className="panel-scroll cash-flow-scroll" tabIndex={0} role="region" aria-label={messages.projection}>
+  return <div className="panel-scroll cash-flow-scroll" tabIndex={0} role="region" aria-label={messages.projection} aria-busy={busy}>
     {currencies.map((currency) => {
       const rows = data.rows.filter((row) => row.currency === currency)
         .sort((a, b) => a.category_name.localeCompare(b.category_name, messages.language));

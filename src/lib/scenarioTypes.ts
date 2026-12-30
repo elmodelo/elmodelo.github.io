@@ -1,3 +1,10 @@
+export interface OneOffExpense {
+  name: string;
+  year: number;
+  amount: number;
+  enabled: boolean;
+}
+
 export interface Scenario {
   id: string;
   name: string;

@@ -1,11 +1,10 @@
 import { createContext, useContext, useEffect, useState, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { createStatusMessages, type StatusMessageOptions } from '../lib/statusMessages';
+import { StatusMessages, type StatusMessageOptions } from '../lib/statusMessages';
 
-type StatusMessages = ReturnType<typeof createStatusMessages>;
 const StatusContext = createContext<StatusMessages | null>(null);
 
 export function StatusMessagesProvider({ children, store }: { children: ReactNode; store?: StatusMessages }) {
-  const [messages] = useState(() => store ?? createStatusMessages());
+  const [messages] = useState(() => store ?? new StatusMessages());
   useEffect(() => () => messages.clear(), [messages]);
   return <StatusContext.Provider value={messages}>{children}</StatusContext.Provider>;
 }

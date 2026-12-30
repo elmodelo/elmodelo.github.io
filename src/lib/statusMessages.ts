@@ -8,43 +8,51 @@ export interface StatusMessageOptions {
 export interface StatusEntry extends StatusMessageOptions { id: number }
 
 /** One shared strip; new publishers appear first, and expiry closes the gap. */
-export function createStatusMessages() {
-  let entries: StatusEntry[] = [];
-  let nextId = 0;
-  const listeners = new Set<() => void>();
-  const timers = new Map<number, ReturnType<typeof setTimeout>>();
-  function notify() { listeners.forEach((listener) => listener()); }
-  function remove(id: number) {
-    const timer = timers.get(id);
+export class StatusMessages {
+  private entries: StatusEntry[] = [];
+  private nextId = 0;
+  private listeners = new Set<() => void>();
+  private timers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  private notify() { this.listeners.forEach((listener) => listener()); }
+
+  private remove(id: number) {
+    const timer = this.timers.get(id);
     if (timer !== undefined) clearTimeout(timer);
-    timers.delete(id);
-    const remaining = entries.filter((entry) => entry.id !== id);
-    if (remaining.length === entries.length) return;
-    entries = remaining;
-    notify();
+    this.timers.delete(id);
+    const remaining = this.entries.filter((entry) => entry.id !== id);
+    if (remaining.length === this.entries.length) return;
+    this.entries = remaining;
+    this.notify();
   }
-  return {
-    getSnapshot: () => entries,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
-    clear() {
-      timers.forEach((timer) => clearTimeout(timer));
-      timers.clear();
-      if (!entries.length) return;
-      entries = [];
-      notify();
-    },
-    publish(options: StatusMessageOptions) {
-      if (!options.message) return () => {};
-      const id = ++nextId;
-      entries = [{ ...options, id }, ...entries];
-      if (options.durationSeconds !== undefined) {
-        timers.set(id, setTimeout(() => remove(id), Math.max(0, options.durationSeconds) * 1000));
-      }
-      notify();
-      return () => remove(id);
-    },
+
+  getSnapshot = () => this.entries;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
   };
+
+  clear() {
+    this.timers.forEach((timer) => clearTimeout(timer));
+    this.timers.clear();
+    if (!this.entries.length) return;
+    this.entries = [];
+    this.notify();
+  }
+
+  publish(options: StatusMessageOptions) {
+    if (!options.message) return () => {};
+    const id = ++this.nextId;
+    this.entries = [{ ...options, id }, ...this.entries];
+    if (options.durationSeconds !== undefined) {
+      this.timers.set(id, setTimeout(() => this.remove(id), Math.max(0, options.durationSeconds) * 1000));
+    }
+    this.notify();
+    return () => this.remove(id);
+  }
+}
+
+export function createStatusMessages() {
+  return new StatusMessages();
 }

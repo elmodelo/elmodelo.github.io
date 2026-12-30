@@ -75,6 +75,7 @@ test('localized projection table reverses expense signs and totals every categor
   const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
   try {
     const { ProjectionTable, default: ProjectionPanel } = await server.ssrLoadModule('/src/components/ProjectionPanel.tsx');
+    const { StatusMessagesProvider } = await server.ssrLoadModule('/src/hooks/useStatusMessages.tsx');
     const { getLocaleMessages } = await server.ssrLoadModule('/src/locales/index.ts');
     for (const language of ['en', 'es']) {
       const messages = getLocaleMessages(language);
@@ -99,9 +100,52 @@ test('localized projection table reverses expense signs and totals every categor
         assert.ok(tables[index].includes(`<tfoot><tr class="cash-flow-total"><th scope="row">${messages.cashFlowExpenseTotal}</th>`
           + totals.map((amount) => `<td>${format(amount)}</td>`).join('') + '</tr></tfoot>'));
       }
-      const panel = renderToStaticMarkup(createElement(ProjectionPanel, { messages, cashFlowAccountIds: [] }));
+      const panel = renderToStaticMarkup(createElement(StatusMessagesProvider, null,
+        createElement(ProjectionPanel, { messages, cashFlowAccountIds: [] })));
       assert.ok(panel.includes(messages.cashFlowNoAccounts));
       assert.ok(!panel.includes(messages.applyFilters));
     }
+  } finally { await server.close(); }
+});
+
+test('one-offs are sorted, shown only in CAD and their year, and only enabled amounts enter totals', async () => {
+  env.VITE_SUPABASE_URL = 'http://127.0.0.1:54321';
+  env.VITE_SUPABASE_ANON_KEY = 'test-key';
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ProjectionTable } = await server.ssrLoadModule('/src/components/ProjectionPanel.tsx');
+    const { getLocaleMessages } = await server.ssrLoadModule('/src/locales/index.ts');
+    const expenses = [
+      { name: 'Boat', year: 2027, amount: 2000, enabled: true },
+      { name: 'Appliance', year: 2026, amount: 100, enabled: true },
+      { name: 'Appliance', year: 2026, amount: 400, enabled: false },
+      { name: 'Appliance', year: 2026, amount: 300, enabled: true },
+      { name: 'Past', year: 2025, amount: 500, enabled: true },
+      { name: 'Future', year: 2028, amount: 600, enabled: true },
+    ];
+    for (const language of ['en', 'es']) {
+      const messages = getLocaleMessages(language);
+      const format = amount => new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+      const markup = renderToStaticMarkup(createElement(ProjectionTable, { messages, oneOffExpenses: expenses,
+        data: { ...report, rows: [{ ...row, yearly_amounts: [-100, -103] }, { ...row, currency: 'USD', yearly_amounts: [-20, -21] }] } }));
+      const [cad, usd] = markup.match(/<table\b[^>]*>[\s\S]*?<\/table>/g);
+      const oneOffs = cad.match(/<tr class="projection-one-off">[\s\S]*?<\/tr>/g);
+      assert.equal(oneOffs.length, 4);
+      assert.ok(oneOffs[0].includes(`<s>Appliance</s></th><td><s>${format(400)}</s></td><td></td>`));
+      assert.ok(oneOffs[1].includes(`<th scope="row">Appliance</th><td>${format(300)}</td><td></td>`));
+      assert.ok(oneOffs[2].includes(`<th scope="row">Appliance</th><td>${format(100)}</td><td></td>`));
+      assert.ok(oneOffs[3].includes(`<th scope="row">Boat</th><td></td><td>${format(2000)}</td>`));
+      assert.ok(cad.includes(`<td>${format(500)}</td><td>${format(2103)}</td></tr></tfoot>`));
+      assert.ok(usd.includes(`<td>${format(20)}</td><td>${format(21)}</td></tr></tfoot>`));
+      assert.ok(!usd.includes('projection-one-off'));
+      assert.ok(!markup.includes('Past') && !markup.includes('Future'));
+      assert.ok(cad.indexOf('Boat') < cad.indexOf('<tfoot>'));
+      const onlyOneOffs = renderToStaticMarkup(createElement(ProjectionTable, { messages, oneOffExpenses: expenses,
+        data: { ...report, rows: [] } }));
+      assert.equal((onlyOneOffs.match(/<table /g) ?? []).length, 1);
+      assert.ok(onlyOneOffs.includes('aria-label="CAD"'));
+      assert.ok(onlyOneOffs.includes(`<td>${format(400)}</td><td>${format(2000)}</td></tr></tfoot>`));
+    }
+    assert.deepEqual(expenses.map(expense => expense.name), ['Boat', 'Appliance', 'Appliance', 'Appliance', 'Past', 'Future']);
   } finally { await server.close(); }
 });

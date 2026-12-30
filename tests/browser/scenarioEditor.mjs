@@ -9,6 +9,14 @@ const mockClient = `
 import { createClient } from '@supabase/supabase-js';
 const defaults = { year_0: 2026, average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3,
   end_date: '2075-12-31', future_setting: {keep: true} };
+if (new URLSearchParams(location.search).has('oneoffs')) defaults.one_off_expenses = [
+  {name:'Boat',year:2027,amount:2000,enabled:true},
+  {name:'Appliance',year:2026,amount:100,enabled:true},
+  {name:'Appliance',year:2026,amount:400,enabled:false},
+  {name:'Appliance',year:2026,amount:300,enabled:true},
+  {name:'Past',year:2025,amount:500,enabled:true},
+  {name:'Future',year:2076,amount:600,enabled:true}
+];
 const scenarios = [{id:'default', name:'Default', created_at:'2026-01-01T00:00:00Z', params:defaults},
   {id:'other', name:'Other', created_at:'2026-01-01T00:00:00Z', params:{...defaults, year_0: 2029}}];
 window.scenarioQA = {requests:[], saveError:null};
@@ -52,6 +60,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import ProjectionPanel from '/src/components/ProjectionPanel.tsx';
 import { PermissionsProvider } from '/src/hooks/usePermissions.tsx';
+import { StatusMessagesProvider } from '/src/hooks/useStatusMessages.tsx';
+import StatusBar from '/src/components/StatusBar.tsx';
 import { LoadingDialogProvider } from '/src/components/LoadingDialog.tsx';
 import { getLocaleMessages } from '/src/locales/index.ts';
 import '/src/index.css';
@@ -63,11 +73,11 @@ const query = new URLSearchParams(location.search);
 const messages = getLocaleMessages(query.get('locale') || 'en');
 window.scenarioMessages = messages;
 const Provider = query.has('spinner') ? LoadingDialogProvider : React.Fragment;
-createRoot(document.getElementById('root')).render(<Provider><PermissionsProvider role={query.get('role') || 'WRITER'}>
+createRoot(document.getElementById('root')).render(<Provider><StatusMessagesProvider><PermissionsProvider role={query.get('role') || 'WRITER'}>
 <main className="app-shell" data-theme={query.get('theme') || 'dark'}><header className="app-header" />
 <section className="dashboard-layout"><div className="dashboard-main"><div className="dashboard-content">
 <ProjectionPanel messages={messages} cashFlowAccountIds={['cad']} />
-</div></div></section></main></PermissionsProvider></Provider>);
+</div><StatusBar /></div></section></main></PermissionsProvider></StatusMessagesProvider></Provider>);
 </script></body></html>`;
 const server = await createServer({
   root,
@@ -282,6 +292,57 @@ try {
   await evaluate("window.scenarioQA.projectionError=false; window.scenarioQA.holdProjection=false; document.querySelector('[role=alert] button').click()");
   await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2026' && !document.querySelector('[inert]')");
   console.log('PASS projection refresh: previous data and scroll position remain visible behind the spinner; failed requests retain data and can be retried.');
+
+  await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?oneoffs=1'});
+  await waitFor("document.querySelectorAll('.projection-one-off').length===4");
+  assert.equal(await evaluate("document.querySelector('table[aria-label=USD] .projection-one-off')===null"),true);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.projection-one-off')].map(row=>row.cells[1].textContent)"),['400.00','300.00','100.00','']);
+  assert.equal(await evaluate("document.querySelector('table[aria-label=CAD] tfoot td').textContent"),'25,400.00');
+  assert.equal(await evaluate("document.querySelector('.projection-one-off s').textContent"),'Appliance');
+  await evaluate(`document.querySelector('.projection-one-off td').dispatchEvent(new MouseEvent('contextmenu',
+    {bubbles:true,cancelable:true,clientX:innerWidth-2,clientY:innerHeight-2}))`);
+  await waitFor("!!document.querySelector('.projection-one-off-popup:popover-open')");
+  assert.equal(await evaluate(`(() => {
+    const rect=document.querySelector('.projection-one-off-popup:popover-open').getBoundingClientRect();
+    return rect.right<=innerWidth && rect.bottom<=innerHeight;
+  })()`),true,'Popup stays inside viewport');
+  await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
+  await waitFor("document.querySelector('table[aria-label=CAD] tfoot td').textContent==='25,800.00'");
+  assert.equal(await evaluate("document.querySelector('.projection-one-off s')===null"),true);
+  const toggled = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).at(-1).args");
+  assert.equal(toggled.p_scenario,'default');
+  assert.equal(toggled.p_name,'Default');
+  assert.equal(toggled.p_expected_params.one_off_expenses[2].enabled,false);
+  assert.equal(toggled.p_params.one_off_expenses[2].enabled,true,'Sorted row updates its original array entry');
+  assert.equal(toggled.p_params.one_off_expenses[1].enabled,true);
+  assert.deepEqual(toggled.p_params.future_setting,{keep:true});
+  await change('.projection-scenario-select','other');
+  await waitFor("document.querySelector('table thead th:nth-child(2)').textContent==='2029'");
+  await change('.projection-scenario-select','default');
+  await waitFor("document.querySelectorAll('.projection-one-off').length===4 && !document.querySelector('.projection-one-off s')");
+  await evaluate("window.scenarioQA.saveError='40001'; document.querySelector('.projection-one-off-name').dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true}))");
+  await waitFor("!!document.querySelector('.projection-one-off-popup:popover-open')");
+  assert.equal(await evaluate("document.activeElement.matches('.projection-one-off-popup input')"),true,'Keyboard opens and focuses toggle');
+  await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
+  await waitFor("document.querySelector('[role=alert]')?.textContent.includes(window.scenarioMessages.scenarioConflict)");
+  assert.equal(await evaluate("document.querySelector('table[aria-label=CAD] tfoot td').textContent"),'25,800.00','Failed saves preserve totals');
+  await evaluate("window.scenarioQA.saveError=null; document.querySelector('[role=alert] button').click()");
+  await waitFor("!document.querySelector('[role=alert]') && !document.querySelector('.projection-one-off-name').disabled");
+  await evaluate("document.querySelector('.projection-one-off-name').click()");
+  await waitFor("!!document.querySelector('.projection-one-off-popup:popover-open')");
+  await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
+  await waitFor("document.querySelector('table[aria-label=CAD] tfoot td').textContent==='25,400.00'");
+  assert.equal(await evaluate("document.querySelector('.projection-one-off s').textContent"),'Appliance');
+  await waitFor("document.querySelector('.status-bar .status-message-success')?.textContent.includes(window.scenarioMessages.scenarioSaved)");
+  assert.equal(await evaluate("document.querySelector('.projection-panel').textContent.includes(window.scenarioMessages.scenarioSaved)"),false,
+    'Save confirmation appears in the shared bottom status bar');
+  await delay(10300);
+  assert.equal(await evaluate("document.querySelector('.status-bar').textContent.includes(window.scenarioMessages.scenarioSaved)"),false,
+    'Save confirmation expires after ten seconds');
+  await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?oneoffs=1&role=READER'});
+  await waitFor("document.querySelectorAll('.projection-one-off').length===4");
+  assert.equal(await evaluate("document.querySelector('.projection-one-off-name')===null"),true,'Readers cannot toggle expenses');
+  console.log('PASS one-offs: CAD rows, sorting, year amounts, enabled totals, right-click and keyboard toggles, saved array index, persistence, conflict recovery and reader permissions.');
 } finally {
   socket?.close();
   if (chrome && chrome.exitCode === null) {

@@ -146,6 +146,13 @@ export interface LocaleMessages {
   scenarioExpenseAmount: string;
   scenarioEnabled: string;
   scenarioAddOneOff: string;
+  scenarioIncomeSources: string;
+  scenarioIncomeHelp: string;
+  scenarioIncomeName: string;
+  scenarioIncomeAmount: string;
+  scenarioIncomeBaseYear: string;
+  scenarioIncomeStartYear: string;
+  scenarioAddIncomeSource: string;
   scenarioRemove: string;
   scenarioDrawdown: string;
   scenarioDrawdownHelp: string;

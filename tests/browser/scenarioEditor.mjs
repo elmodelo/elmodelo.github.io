@@ -222,6 +222,17 @@ try {
       await change('input[id*="-expense-year-"]','2027');
       await change('input[id*="-expense-amount-"]','100000');
       await evaluate("document.querySelector('input[type=checkbox]').click()");
+      await click('scenarioAddIncomeSource');
+      await change('input[id*="-income-name-"]','Pension');
+      await change('input[id*="-income-amount-"]','12000.50');
+      assert.equal(await evaluate("document.querySelector('input[id*=\"-income-base-year-\"]').value"), '2030');
+      assert.equal(await evaluate("document.querySelector('input[id*=\"-income-start-year-\"]').value"), '2030');
+      await change('input[id*="-income-start-year-"]','2032');
+      await click('scenarioAddIncomeSource');
+      await evaluate("document.querySelectorAll('.scenario-income-source button')[1].click()");
+      assert.equal(await evaluate("document.querySelectorAll('.scenario-income-source').length"), 1, 'Unsaved income sources can be removed');
+      assert.equal(await evaluate("document.querySelector('.scenario-body').scrollWidth<=document.querySelector('.scenario-body').clientWidth"), true,
+        `${width}: income controls fit the dialog`);
       await checkActions();
       await submit();
       await waitFor("document.querySelector('.projection-scenario-select').selectedOptions[0].textContent==='Copy'");
@@ -231,6 +242,7 @@ try {
       assert.equal(saved.p_scenario,'default');
       assert.deepEqual(saved.p_params.rate_of_return.accounts,[{account_id:'untracked',value:-2.5}]);
       assert.deepEqual(saved.p_params.expense_overrides,[{category_id:'travel',value:40000,start_year:2032}]);
+      assert.deepEqual(saved.p_params.income_sources,[{name:'Pension',amount:12000.5,base_year:2030,start_year:2032}]);
       const format = value => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
       const amounts = await evaluate("Array.from(document.querySelector('table[aria-label=CAD] tbody tr').querySelectorAll('td'), cell=>cell.textContent)");
       assert.deepEqual(amounts.slice(0, 4), [1000, 1000, 40000, 41200].map(format), 'Client applies the override at its start year and inflates subsequent years');
@@ -242,6 +254,8 @@ try {
       await waitFor("document.querySelector('dialog.scenario-panel')===null");
       await evaluate("document.querySelector('.scenario-open-button').click()");
       await waitFor("!!document.querySelector('input[id$=\"-name\"]')");
+      assert.equal(await evaluate("document.querySelector('input[id*=\"-income-amount-\"]').value"), '12000.5',
+        'Saved income sources load when reopening Parameters');
       // Editing a copy must not change the original scenario.
       await change('input[id$="-name"]','Default');
       await submit();
@@ -381,10 +395,50 @@ try {
     {name:'Public pension',amount:3000,base_year:2026,start_year:2027},
     {name:'Part-time work',amount:2000,base_year:2026,start_year:2026},
   ], 'Income sources survive parameter edits and one-off toggles');
+  await evaluate("document.querySelector('.scenario-open-button').click()");
+  await waitFor("document.querySelectorAll('.scenario-income-source').length===2");
+  await change('input[id*="-income-name-0"]', 'Updated pension');
+  await change('input[id*="-income-amount-0"]', '4000');
+  await change('input[id*="-income-base-year-0"]', '2025');
+  await change('input[id*="-income-start-year-0"]', '2024');
+  const savesBeforeInvalidIncome = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).length");
+  await submit();
+  assert.equal(await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).length"), savesBeforeInvalidIncome,
+    'An income source cannot start before its base year');
+  assert.equal(await evaluate("document.querySelector('input[id*=\"-income-start-year-0\"]').validity.rangeUnderflow"), true);
+  await change('input[id*="-income-start-year-0"]', '2026');
+  await evaluate("window.scenarioQA.saveError='40001'");
+  await submit();
+  assert.equal(await evaluate("document.querySelector('input[id*=\"-income-name-0\"]').value"), 'Updated pension', 'Save conflicts retain income edits');
+  await evaluate("window.scenarioQA.saveError=null");
+  await submit();
+  await waitFor("!document.querySelector('.scenario-panel') && document.querySelector('.projection-income .cash-flow-total td').textContent==='28,280.00'");
+  assert.equal(await evaluate("document.querySelectorAll('.projection-income tr')[2].cells[0].textContent"), 'Updated pension');
+  await evaluate("document.querySelector('.scenario-open-button').click()");
+  await waitFor("document.querySelectorAll('.scenario-income-source').length===2");
+  await evaluate("document.querySelector('.scenario-income-source button').click()");
+  await submit();
+  await waitFor("!document.querySelector('.scenario-panel') && document.querySelectorAll('.projection-income tr').length===3");
+  assert.equal(await evaluate("document.querySelector('.projection-income .cash-flow-total td').textContent"), '32,400.00',
+    'Deleting a saved income source updates Required withdrawal');
+  assert.equal(await evaluate("document.querySelector('.projection-income tr:last-child th').textContent"), 'Part-time work',
+    'Deleting the first source retains the following source');
+  await evaluate("document.querySelector('.scenario-open-button').click()");
+  await waitFor("document.querySelectorAll('.scenario-income-source').length===1");
+  await evaluate("document.querySelector('.scenario-income-source button').click()");
+  await submit();
+  await waitFor("!document.querySelector('.scenario-panel') && document.querySelectorAll('.projection-income tr').length===2");
+  assert.equal(await evaluate("document.querySelector('.projection-income .cash-flow-total td').textContent"), '34,400.00',
+    'Deleting all income sources restores the full withdrawal');
+  console.log('PASS income source CRUD: create, reopen, edit, invalid years, save conflicts, remove one and remove all, with updated projections.');
   console.log('PASS tax and income: 100% validation, parameter updates, income sources, inflation, start years, and tax/withdrawal recalculation after one-off toggles.');
-  await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?oneoffs=1&role=READER'});
+  await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?oneoffs=1&income=1&role=READER'});
   await waitFor("document.querySelectorAll('.projection-one-off').length===4");
   assert.equal(await evaluate("document.querySelector('.projection-one-off-name')===null"),true,'Readers cannot toggle expenses');
+  await evaluate("document.querySelector('.scenario-open-button').click()");
+  await waitFor("document.querySelectorAll('.scenario-income-source').length===2");
+  assert.equal(await evaluate("[...document.querySelectorAll('.scenario-income-sources input, .scenario-income-sources button')].every(control=>control.matches(':disabled'))"), true,
+    'Readers can view income sources but cannot change them');
   console.log('PASS one-offs: CAD rows, sorting, year amounts, enabled totals, right-click and keyboard toggles, saved array index, persistence, conflict recovery and reader permissions.');
 } finally {
   socket?.close();

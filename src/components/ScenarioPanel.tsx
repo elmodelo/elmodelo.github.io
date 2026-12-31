@@ -206,6 +206,28 @@ export function ScenarioEditor({ messages, selected, onSaved, onReload, onClose,
         <button type="button" className="text-button" onClick={() => setDraft({ ...draft, one_off_expenses: [...draft.one_off_expenses,
           { name: '', year: draft.year_0, amount: '', enabled: true }] })}>{messages.scenarioAddOneOff}</button>
       </section>
+      <section className="scenario-section scenario-income-sources" aria-labelledby={`${id}-income`}>
+        <h3 id={`${id}-income`}>{messages.scenarioIncomeSources}</h3>
+        <p className="scenario-help">{messages.scenarioIncomeHelp}</p>
+        {draft.income_sources.map((entry, index) => <div className="scenario-entry scenario-income-source" key={index}>
+          <Field id={`${id}-income-name-${index}`} label={messages.scenarioIncomeName} type="text" value={entry.name}
+            onChange={(name) => setDraft({ ...draft, income_sources: draft.income_sources.map((item, i) =>
+              i === index ? { ...item, name } : item) })} />
+          <Field id={`${id}-income-amount-${index}`} label={messages.scenarioIncomeAmount} min="0" value={entry.amount}
+            onChange={(amount) => setDraft({ ...draft, income_sources: draft.income_sources.map((item, i) =>
+              i === index ? { ...item, amount } : item) })} />
+          <Field id={`${id}-income-base-year-${index}`} label={messages.scenarioIncomeBaseYear} min="1" max="9998" step="1" value={entry.base_year}
+            onChange={(base_year) => setDraft({ ...draft, income_sources: draft.income_sources.map((item, i) =>
+              i === index ? { ...item, base_year } : item) })} />
+          <Field id={`${id}-income-start-year-${index}`} label={messages.scenarioIncomeStartYear} min={entry.base_year || '1'} max="9998" step="1" value={entry.start_year}
+            onChange={(start_year) => setDraft({ ...draft, income_sources: draft.income_sources.map((item, i) =>
+              i === index ? { ...item, start_year } : item) })} />
+          <button type="button" className="button button-secondary" aria-label={`${messages.scenarioRemove}: ${messages.scenarioIncomeName} ${index + 1}`}
+            onClick={() => setDraft({ ...draft, income_sources: draft.income_sources.filter((_, i) => i !== index) })}>{messages.scenarioRemove}</button>
+        </div>)}
+        <button type="button" className="text-button" onClick={() => setDraft({ ...draft,
+          income_sources: [...draft.income_sources, { name: '', amount: '', base_year: draft.year_0, start_year: draft.year_0 }] })}>{messages.scenarioAddIncomeSource}</button>
+      </section>
       <section className="scenario-section" aria-labelledby={`${id}-drawdown`}>
         <h3 id={`${id}-drawdown`}>{messages.scenarioDrawdown}</h3>
         <p>{messages.scenarioDrawdownHelp}</p>

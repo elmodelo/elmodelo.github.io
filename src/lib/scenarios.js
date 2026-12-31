@@ -21,6 +21,9 @@ export function scenarioDraft(scenario) {
     },
     expense_overrides: (params.expense_overrides ?? []).map((entry) => ({ ...entry, value: String(entry.value), start_year: String(entry.start_year ?? '') })),
     one_off_expenses: (params.one_off_expenses ?? []).map((entry) => ({ ...entry, year: String(entry.year), amount: String(entry.amount) })),
+    income_sources: validateIncomeSources(params.income_sources).map((entry) => ({ ...entry,
+      amount: String(entry.amount), base_year: String(entry.base_year), start_year: String(entry.start_year),
+    })),
   };
 }
 
@@ -91,6 +94,10 @@ function checkedScenarioInput(draft, originalParams) {
       if (!entry.name.trim() || amount === 0 || typeof entry.enabled !== 'boolean') throw new Error('Invalid one-off expense');
       return { ...entry, name: entry.name.trim(), year: number(entry.year, 1, 9998, true), amount };
     }),
+    income_sources: validateIncomeSources(draft.income_sources.map((entry) => ({ ...entry,
+      name: entry.name.trim(), amount: number(entry.amount, 0),
+      base_year: number(entry.base_year, 1, 9998, true), start_year: number(entry.start_year, 1, 9998, true),
+    }))),
   } };
 }
 

@@ -20,6 +20,7 @@ test('scenario defaults and edits preserve end date, unknown settings and deferr
   const draft = scenarioDraft(scenario);
   assert.equal(draft.year_0, String(new Date().getFullYear()));
   assert.equal(draft.tax_rate, '0');
+  assert.deepEqual(draft.income_sources, []);
   assert.equal(draft.rate_of_return.value, '0');
   Object.assign(draft, { name: '  Retirement  ', year_0: '2029', tax_rate: '25.5', inflation: '-1' });
   draft.rate_of_return = { value: '-2.5', accounts: [{ account_id: 'investment', value: '4' }] };
@@ -140,6 +141,7 @@ test('scenario form renders the supplied scenario without a selector in both loc
     const { getLocaleMessages } = await server.ssrLoadModule('/src/locales/index.ts');
     const selected = { ...scenario, params: { ...scenarioInput(scenarioDraft(scenario), scenario.params).params,
       expense_overrides: [{ category_id: 'travel', value: 40000, start_year: 2032 }],
+      income_sources: [{ name: 'Pension', amount: 12000, base_year: 2026, start_year: 2030 }],
     } };
     for (const locale of ['en', 'es']) {
       const messages = getLocaleMessages(locale);
@@ -150,12 +152,19 @@ test('scenario form renders the supplied scenario without a selector in both loc
       assert.doesNotMatch(writer, /scenario-selector/);
       assert.match(writer, /value="Default"/);
       for (const key of ['scenarioName', 'projectionStartYear', 'scenarioAverageFrom', 'scenarioAverageTo', 'scenarioInflation',
-        'scenarioReturn', 'scenarioTax', 'scenarioAccountReturns', 'scenarioExpenseOverrides', 'scenarioOneOffs', 'scenarioDrawdown', 'scenarioSaveChanges']) {
+        'scenarioReturn', 'scenarioTax', 'scenarioAccountReturns', 'scenarioExpenseOverrides', 'scenarioOneOffs', 'scenarioDrawdown', 'scenarioSaveChanges',
+        'scenarioIncomeSources', 'scenarioIncomeHelp', 'scenarioIncomeName', 'scenarioIncomeAmount', 'scenarioIncomeBaseYear',
+        'scenarioIncomeStartYear', 'scenarioAddIncomeSource']) {
         assert.ok(writer.includes(messages[key]), key);
       }
       assert.match(writer, /<option value="travel" selected="">Travel<\/option>/);
       assert.match(writer, /id="[^"]*-override-year-0"[^>]*value="2032"/);
       assert.match(writer, /id="[^"]*-baseline-0"[^>]*value="40000"/);
+      assert.match(writer, /id="[^"]*-income-name-0"[^>]*value="Pension"/);
+      assert.match(writer, /id="[^"]*-income-amount-0"[^>]*min="0"[^>]*value="12000"/);
+      assert.match(writer, /id="[^"]*-income-base-year-0"[^>]*step="1"[^>]*value="2026"/);
+      assert.match(writer, /id="[^"]*-income-start-year-0"[^>]*min="2026"[^>]*value="2030"/);
+      assert.ok(writer.includes(`${messages.scenarioRemove}: ${messages.scenarioIncomeName} 1`));
       assert.match(writer, /value="2024-01-01"/);
       assert.match(writer, /value="0"/);
       assert.doesNotMatch(writer, /<fieldset[^>]*disabled/);
@@ -180,7 +189,7 @@ test('JSON income sources are validated and preserved when editing unrelated sce
   const draft = scenarioDraft(selected);
   draft.tax_rate = '25';
   assert.deepEqual(scenarioInput(draft, selected.params).params.income_sources, sources);
-  assert.equal(Object.hasOwn(scenarioInput(scenarioDraft(scenario), scenario.params).params, 'income_sources'), false);
+  assert.deepEqual(scenarioInput(scenarioDraft(scenario), scenario.params).params.income_sources, []);
   for (const income_sources of [null, {}, [null], ...[
     { name: '' }, { name: ' ' }, { name: 4 }, { amount: -1 }, { amount: Infinity }, { amount: '1000' },
     { amount: null }, { base_year: 0 }, { base_year: 9999 }, { base_year: 2026.5 },
@@ -189,5 +198,46 @@ test('JSON income sources are validated and preserved when editing unrelated sce
     const invalid = { ...scenario, params: { ...scenario.params, income_sources } };
     assert.throws(() => validateScenario(invalid), /Invalid income sources/);
     assert.throws(() => scenarioInput(scenarioDraft(scenario), invalid.params), /Invalid income sources/);
+  }
+});
+
+test('income source drafts support creation, edits and deletion while retaining order, duplicates and unknown settings', () => {
+  const sources = [
+    { name: 'Pension', amount: 12000.5, base_year: 2026, start_year: 2030, future_option: true },
+    { name: 'Pension', amount: 0, base_year: 2027, start_year: 2027 },
+  ];
+  const selected = { ...scenario, params: { ...scenario.params, income_sources: sources } };
+  const snapshot = structuredClone(selected);
+  const draft = scenarioDraft(selected);
+  assert.deepEqual(draft.income_sources, [
+    { name: 'Pension', amount: '12000.5', base_year: '2026', start_year: '2030', future_option: true },
+    { name: 'Pension', amount: '0', base_year: '2027', start_year: '2027' },
+  ]);
+  draft.income_sources[0] = { ...draft.income_sources[0], name: ' Updated pension ', amount: '15000.75', base_year: '2025', start_year: '2029' };
+  draft.income_sources.push({ name: ' Work ', amount: '2000', base_year: '2026', start_year: '2026' });
+  const input = scenarioInput(draft, selected.params);
+  assert.deepEqual(input.params.income_sources, [
+    { name: 'Updated pension', amount: 15000.75, base_year: 2025, start_year: 2029, future_option: true },
+    sources[1],
+    { name: 'Work', amount: 2000, base_year: 2026, start_year: 2026 },
+  ]);
+  assert.deepEqual(input.params.future_setting, selected.params.future_setting);
+  draft.income_sources.splice(0, 1);
+  assert.deepEqual(scenarioInput(draft, selected.params).params.income_sources, input.params.income_sources.slice(1));
+  draft.income_sources = [];
+  assert.deepEqual(scenarioInput(draft, selected.params).params.income_sources, []);
+  assert.deepEqual(selected, snapshot);
+});
+
+test('income source edits reject incomplete fields, negative amounts and invalid or reversed years', () => {
+  const source = { name: 'Pension', amount: '1000', base_year: '2026', start_year: '2030' };
+  for (const changes of [
+    { name: ' ' }, { amount: '' }, { amount: ' ' }, { amount: '-1' }, { amount: 'Infinity' },
+    { base_year: '' }, { base_year: '0' }, { base_year: '9999' }, { base_year: '2026.5' },
+    { start_year: '' }, { start_year: '0' }, { start_year: '9999' }, { start_year: '2030.5' }, { start_year: '2025' },
+  ]) {
+    const draft = scenarioDraft(scenario);
+    draft.income_sources = [{ ...source, ...changes }];
+    assert.throws(() => scenarioInput(draft, scenario.params), JSON.stringify(changes));
   }
 });

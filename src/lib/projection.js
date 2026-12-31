@@ -14,7 +14,7 @@ export async function fetchScenarios(client, signal) {
   }
 }
 
-export async function fetchProjection(client, { trackedAccountIds, scenarioId, year, signal }) {
+export async function fetchProjection(client, { trackedAccountIds, scenarioId, year, signal, params = {} }) {
   const { data, error } = await client.schema('finance').rpc('projection', {
     p_accounts: trackedAccountIds, p_scenario: scenarioId, p_start_year: year,
   }).abortSignal(signal);
@@ -35,5 +35,23 @@ export async function fetchProjection(client, { trackedAccountIds, scenarioId, y
     });
     return { ...row, yearly_amounts };
   });
-  return { ...data, rows };
+  return applyExpenseOverrides({ ...data, rows }, params);
+}
+
+// Keep scenario JSON interpretation in the client; the RPC supplies historical projections.
+export function applyExpenseOverrides(projection, params) {
+  const overrides = new Map((params.expense_overrides ?? []).map((entry) => [entry.category_id, entry]));
+  const inflationFactor = 1 + (params.inflation ?? 3) / 100;
+  return { ...projection, rows: projection.rows.map((row) => {
+    const override = row.currency === 'CAD' ? overrides.get(row.category_id) : undefined;
+    if (!override) return row;
+    return { ...row, yearly_amounts: row.yearly_amounts.map((amount, index) => {
+      const year = projection.start_year + index;
+      if (year < override.start_year) return amount;
+      // Params store positive expenses; projection outflows use negative amounts.
+      const adjusted = -override.value * inflationFactor ** (year - override.start_year);
+      if (!Number.isFinite(adjusted)) throw new Error('Invalid projection amount');
+      return adjusted;
+    }) };
+  }) };
 }

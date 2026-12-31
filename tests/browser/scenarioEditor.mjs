@@ -47,7 +47,7 @@ export const supabase = createClient('http://127.0.0.1:54321', 'test-key', {
         }
       }
     } else if (path.endsWith('/rpc/projection')) data={start_year:args.p_start_year,end_year:2075,
-      rows:['CAD','USD'].flatMap(currency=>Array.from({length:25},(_,i)=>({category_id:String(i),category_name:'Category '+i,currency,
+      rows:['CAD','USD'].flatMap(currency=>Array.from({length:25},(_,i)=>({category_id:i===0?'travel':String(i),category_name:'Category '+i,currency,
         yearly_amounts:Array.from({length:2076-args.p_start_year},()=>-1000)})))};
     else throw new Error('Unexpected request '+path);
     return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
@@ -207,9 +207,10 @@ try {
       await click('scenarioAddAccount');
       await change('select[id*="-account-"]','untracked');
       await change('input[id*="-rate-"]','-2.5');
-      await click('scenarioAddBaseline');
+      await click('scenarioAddOverride');
       await change('select[id*="-category-"]','travel');
       await change('input[id*="-baseline-"]','40000');
+      await change('input[id*="-override-year-"]','2032');
       await click('scenarioAddOneOff');
       await change('input[id*="-expense-name-"]','Boat');
       await change('input[id*="-expense-year-"]','2027');
@@ -223,7 +224,12 @@ try {
       const saved = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).at(-1).args");
       assert.equal(saved.p_scenario,'default');
       assert.deepEqual(saved.p_params.rate_of_return.accounts,[{account_id:'untracked',value:-2.5}]);
-      assert.deepEqual(saved.p_params.forced_baseline_amounts,[{category_id:'travel',value:40000}]);
+      assert.deepEqual(saved.p_params.expense_overrides,[{category_id:'travel',value:40000,start_year:2032}]);
+      const format = value => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+      const amounts = await evaluate("Array.from(document.querySelector('table[aria-label=CAD] tbody tr').querySelectorAll('td'), cell=>cell.textContent)");
+      assert.deepEqual(amounts.slice(0, 4), [1000, 1000, 40000, 41200].map(format), 'Client applies the override at its start year and inflates subsequent years');
+      assert.equal(await evaluate("document.querySelector('table[aria-label=USD] tbody tr td:nth-child(4)').textContent"), format(1000), 'USD history remains unchanged');
+
       assert.deepEqual(saved.p_params.one_off_expenses,[{name:'Boat',year:2027,amount:100000,enabled:false}]);
       assert.deepEqual(saved.p_params.future_setting,{keep:true});
       assert.equal(saved.p_params.end_date,'2075-12-31');

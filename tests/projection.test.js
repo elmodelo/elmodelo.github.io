@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createClient } from '@supabase/supabase-js';
 import { createServer } from 'vite';
-import { fetchProjection, fetchScenarios } from '../src/lib/projection.js';
+import { applyExpenseOverrides, fetchProjection, fetchScenarios } from '../src/lib/projection.js';
 
 const row = { category_id: 'groceries', category_name: 'Groceries', currency: 'CAD', yearly_amounts: [-100, '-103'] };
 const report = { start_year: 2026, end_year: 2027, rows: [row] };
@@ -25,6 +25,47 @@ test('projection passes the selected scenario, accounts and year, and preserves 
     assert.equal(init.signal, signal);
   }), { trackedAccountIds: ['cad'], scenarioId: 'scenario-a', year: 2026, signal });
   assert.deepEqual(data.rows[0].yearly_amounts, [-100, -103]);
+});
+
+test('client overrides retain earlier history, start at face value and inflate only matching CAD expenses', async () => {
+  const baseline = { start_year: 2027, end_year: 2030, rows: [
+    { ...row, yearly_amounts: [-100, -103, -106, -109] },
+    { ...row, currency: 'USD', yearly_amounts: [-20, -21, -22, -23] },
+    { ...row, category_id: 'other', yearly_amounts: [0, 0, 0, 0] },
+  ] };
+  const snapshot = structuredClone(baseline);
+  const params = { inflation: 10, expense_overrides: [{ category_id: row.category_id, value: 1000, start_year: 2028 }] };
+  const data = await fetchProjection(clientFor(baseline), {
+    trackedAccountIds: ['cad', 'usd'], scenarioId: 'scenario-a', year: 2027, params,
+  });
+  for (const [index, expected] of [-100, -1000, -1100, -1210].entries()) {
+    assert.ok(Math.abs(data.rows[0].yearly_amounts[index] - expected) < 1e-8);
+  }
+  assert.deepEqual(data.rows.slice(1), baseline.rows.slice(1));
+  assert.deepEqual(baseline, snapshot, 'Historical data remain unchanged');
+  assert.deepEqual(params.expense_overrides, [{ category_id: row.category_id, value: 1000, start_year: 2028 }]);
+  const later = applyExpenseOverrides({ ...baseline, start_year: 2029,
+    rows: baseline.rows.map(entry => ({ ...entry, yearly_amounts: entry.yearly_amounts.slice(2) })) }, params);
+  assert.deepEqual(later.rows[0].yearly_amounts, data.rows[0].yearly_amounts.slice(2),
+    'Display starting year does not reset inflation');
+});
+
+test('client override inflation handles defaults, zero, deflation and minus 100 percent', () => {
+  const baseline = { ...report, start_year: 2028, end_year: 2029 };
+  const expense_overrides = [{ category_id: row.category_id, value: 1000, start_year: 2028 }];
+  for (const [inflation, expected] of [[undefined, -1030], [0, -1000], [-10, -900], [-100, 0]]) {
+    const amounts = applyExpenseOverrides(baseline, { inflation, expense_overrides }).rows[0].yearly_amounts;
+    assert.equal(amounts[0], -1000);
+    assert.ok(Math.abs(amounts[1] - expected) < 1e-8);
+  }
+  assert.deepEqual(applyExpenseOverrides(baseline, {}), baseline);
+  assert.deepEqual(applyExpenseOverrides(baseline, { expense_overrides: [
+    { ...expense_overrides[0], start_year: 2030 },
+  ] }), baseline, 'Overrides after the projection horizon have no effect');
+  assert.deepEqual(applyExpenseOverrides({ ...baseline, rows: [] }, { expense_overrides }).rows, []);
+  const zeroHistory = { ...baseline, rows: [{ ...row, yearly_amounts: [0, 0] }] };
+  assert.deepEqual(applyExpenseOverrides(zeroHistory, { inflation: 0, expense_overrides }).rows[0].yearly_amounts,
+    [-1000, -1000], 'Categories with no historical spending can still have overrides');
 });
 
 test('malformed projections and RPC errors are rejected', async () => {

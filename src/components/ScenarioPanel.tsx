@@ -158,29 +158,32 @@ export function ScenarioEditor({ messages, selected, onSaved, onReload, onClose,
           accounts: [...draft.rate_of_return.accounts, { account_id: '', value: draft.rate_of_return.value }] } })}>{messages.scenarioAddAccount}</button>
       </section>
       <section className="scenario-section" aria-labelledby={`${id}-baselines`}>
-        <h3 id={`${id}-baselines`}>{messages.scenarioForcedBaselines}</h3>
-        {draft.forced_baseline_amounts.map((entry, index) => <div className="scenario-entry" key={index}>
+        <h3 id={`${id}-baselines`}>{messages.scenarioExpenseOverrides}</h3>
+        {draft.expense_overrides.map((entry, index) => <div className="scenario-entry scenario-override" key={index}>
           <div className="form-field">
             <label htmlFor={`${id}-category-${index}`}>{messages.transactionCategory}</label>
             <select id={`${id}-category-${index}`} required value={entry.category_id} onChange={(event) => {
-              setDraft({ ...draft, forced_baseline_amounts: draft.forced_baseline_amounts.map((item, i) =>
+              setDraft({ ...draft, expense_overrides: draft.expense_overrides.map((item, i) =>
                 i === index ? { ...item, category_id: event.target.value } : item) });
             }}>
               <option value="">{messages.scenarioChooseCategory}</option>
               {entry.category_id && !choices?.categories.some((category) => category.id === entry.category_id)
                 && <option value={entry.category_id} disabled>{messages.scenarioUnavailableChoice}</option>}
               {choices?.categories.map((category) => <option key={category.id} value={category.id}
-                disabled={draft.forced_baseline_amounts.some((item, i) => i !== index && item.category_id === category.id)}>{category.name}</option>)}
+                disabled={draft.expense_overrides.some((item, i) => i !== index && item.category_id === category.id)}>{category.name}</option>)}
             </select>
           </div>
-          <Field id={`${id}-baseline-${index}`} label={messages.scenarioBaselineValue} min="0" value={entry.value}
-            onChange={(value) => setDraft({ ...draft, forced_baseline_amounts: draft.forced_baseline_amounts.map((item, i) =>
+          <Field id={`${id}-override-year-${index}`} label={messages.scenarioOverrideStartYear} min="1" max="9998" step="1" value={entry.start_year}
+            onChange={(start_year) => setDraft({ ...draft, expense_overrides: draft.expense_overrides.map((item, i) =>
+              i === index ? { ...item, start_year } : item) })} />
+          <Field id={`${id}-baseline-${index}`} label={messages.scenarioOverrideValue} min="0" value={entry.value}
+            onChange={(value) => setDraft({ ...draft, expense_overrides: draft.expense_overrides.map((item, i) =>
               i === index ? { ...item, value } : item) })} />
           <button type="button" className="button button-secondary" aria-label={`${messages.scenarioRemove}: ${messages.transactionCategory} ${index + 1}`}
-            onClick={() => setDraft({ ...draft, forced_baseline_amounts: draft.forced_baseline_amounts.filter((_, i) => i !== index) })}>{messages.scenarioRemove}</button>
+            onClick={() => setDraft({ ...draft, expense_overrides: draft.expense_overrides.filter((_, i) => i !== index) })}>{messages.scenarioRemove}</button>
         </div>)}
         <button type="button" className="text-button" onClick={() => setDraft({ ...draft,
-          forced_baseline_amounts: [...draft.forced_baseline_amounts, { category_id: '', value: '' }] })}>{messages.scenarioAddBaseline}</button>
+          expense_overrides: [...draft.expense_overrides, { category_id: '', value: '', start_year: draft.year_0 }] })}>{messages.scenarioAddOverride}</button>
       </section>
       <section className="scenario-section" aria-labelledby={`${id}-oneoffs`}>
         <h3 id={`${id}-oneoffs`}>{messages.scenarioOneOffs}</h3>

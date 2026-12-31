@@ -18,7 +18,7 @@ export function scenarioDraft(scenario) {
       value: String(params.rate_of_return?.value ?? 0),
       accounts: (params.rate_of_return?.accounts ?? []).map((entry) => ({ ...entry, value: String(entry.value) })),
     },
-    forced_baseline_amounts: (params.forced_baseline_amounts ?? []).map((entry) => ({ ...entry, value: String(entry.value) })),
+    expense_overrides: (params.expense_overrides ?? []).map((entry) => ({ ...entry, value: String(entry.value), start_year: String(entry.start_year ?? '') })),
     one_off_expenses: (params.one_off_expenses ?? []).map((entry) => ({ ...entry, year: String(entry.year), amount: String(entry.amount) })),
   };
 }
@@ -63,10 +63,10 @@ export function scenarioInput(draft, originalParams) {
       accounts: unique(draft.rate_of_return.accounts.map((entry) => ({ ...entry, value: number(entry.value) })), 'account_id'),
     },
     drawdown_strategy: originalParams.drawdown_strategy ?? [],
-    forced_baseline_amounts: unique(draft.forced_baseline_amounts.map((entry) => {
+    expense_overrides: unique(draft.expense_overrides.map((entry) => {
       const value = number(entry.value, 0);
       if (value === 0) throw new Error('Positive expense required');
-      return { ...entry, value };
+      return { ...entry, value, start_year: number(entry.start_year, 1, 9998, true) };
     }), 'category_id'),
     one_off_expenses: draft.one_off_expenses.map((entry) => {
       const amount = number(entry.amount, 0);

@@ -5,6 +5,13 @@ export interface OneOffExpense {
   enabled: boolean;
 }
 
+export interface IncomeSource {
+  name: string;
+  amount: number;
+  base_year: number;
+  start_year: number;
+}
+
 export interface Scenario {
   id: string;
   name: string;

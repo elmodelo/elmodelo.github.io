@@ -1,6 +1,19 @@
-import { validateScenario } from './scenarios.js';
+import { validateIncomeSources, validateScenario } from './scenarios.js';
 
 export const INCOME_TAX_CATEGORY_ID = '65b050a4-f0fe-4b8c-8ed8-6017d57ba76e';
+
+export function projectIncomeSources(sources, years, inflation = 3) {
+  if (!Number.isFinite(inflation) || inflation < -100) throw new Error('Invalid inflation');
+  return validateIncomeSources(sources).map((source) => ({
+    name: source.name,
+    yearly_amounts: years.map((year) => {
+      if (year < source.start_year) return null;
+      const amount = source.amount * (1 + inflation / 100) ** (year - source.base_year);
+      if (!Number.isFinite(amount)) throw new Error('Invalid income amount');
+      return amount;
+    }),
+  }));
+}
 
 // Amounts use the projection's negative-outflow convention. One-offs are positive.
 export function calculateCadExpenses(rows, years, oneOffExpenses, taxRate) {

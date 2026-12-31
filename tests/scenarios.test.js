@@ -169,3 +169,25 @@ test('scenario form renders the supplied scenario without a selector in both loc
     }
   } finally { await server.close(); }
 });
+
+test('JSON income sources are validated and preserved when editing unrelated scenario parameters', () => {
+  const sources = [
+    { name: 'Pension', amount: 1000, base_year: 2026, start_year: 2030 },
+    { name: 'Pension', amount: 0, base_year: 2027, start_year: 2027 },
+  ];
+  const selected = { ...scenario, params: { ...scenario.params, income_sources: sources } };
+  assert.equal(validateScenario(selected), selected);
+  const draft = scenarioDraft(selected);
+  draft.tax_rate = '25';
+  assert.deepEqual(scenarioInput(draft, selected.params).params.income_sources, sources);
+  assert.equal(Object.hasOwn(scenarioInput(scenarioDraft(scenario), scenario.params).params, 'income_sources'), false);
+  for (const income_sources of [null, {}, [null], ...[
+    { name: '' }, { name: ' ' }, { name: 4 }, { amount: -1 }, { amount: Infinity }, { amount: '1000' },
+    { amount: null }, { base_year: 0 }, { base_year: 9999 }, { base_year: 2026.5 },
+    { start_year: 2025 }, { start_year: 9999 }, { start_year: 2030.5 }, { start_year: '2030' },
+  ].map(changes => [{ ...sources[0], ...changes }])]) {
+    const invalid = { ...scenario, params: { ...scenario.params, income_sources } };
+    assert.throws(() => validateScenario(invalid), /Invalid income sources/);
+    assert.throws(() => scenarioInput(scenarioDraft(scenario), invalid.params), /Invalid income sources/);
+  }
+});

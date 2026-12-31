@@ -10,6 +10,10 @@ import { createClient } from '@supabase/supabase-js';
 const columns = { average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3,
   end_date: '2075-12-31' };
 const defaults = { year_0: 2026, future_setting: {keep: true} };
+if (new URLSearchParams(location.search).has('income')) defaults.income_sources = [
+  {name:'Public pension',amount:3000,base_year:2026,start_year:2027},
+  {name:'Part-time work',amount:2000,base_year:2026,start_year:2026}
+];
 if (new URLSearchParams(location.search).has('oneoffs')) defaults.one_off_expenses = [
   {name:'Boat',year:2027,amount:2000,enabled:true},
   {name:'Appliance',year:2026,amount:100,enabled:true},
@@ -347,6 +351,8 @@ try {
   await delay(10300);
   assert.equal(await evaluate("document.querySelector('.status-bar').textContent.includes(window.scenarioMessages.scenarioSaved)"),false,
     'Save confirmation expires after ten seconds');
+  await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?oneoffs=1&income=1'});
+  await waitFor("document.querySelectorAll('.projection-income tr').length===4");
   await evaluate("document.querySelector('.scenario-open-button').click()");
   await waitFor("!!document.querySelector('input[id$=\"-tax\"]')");
   await change('input[id$="-tax"]', '100');
@@ -358,17 +364,24 @@ try {
   await change('input[id$="-tax"]', '25');
   await submit();
   await waitFor("!document.querySelector('dialog.scenario-panel') && document.querySelector('table[aria-label=CAD] .cash-flow-total td').textContent==='33,866.67'");
-  assert.equal(await evaluate("document.querySelector('.projection-income .cash-flow-total td').textContent"), '33,866.67',
-    'Required withdrawal includes computed income tax');
-  assert.equal(await evaluate("document.querySelector('.projection-income tr:last-child td').textContent"), '', 'Pension values are blank');
+  assert.equal(await evaluate("document.querySelector('.projection-income .cash-flow-total td').textContent"), '31,866.67',
+    'Required withdrawal includes computed income tax and subtracts additional income');
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.projection-income tr')[2].querySelectorAll('td'),cell=>cell.textContent).slice(0,2)"), ['', '3,090.00'],
+    'Income is blank until its start year and inflated from its base year');
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.projection-income tr')[3].querySelectorAll('td'),cell=>cell.textContent).slice(0,2)"), ['2,000.00', '2,060.00']);
   await evaluate("document.querySelector('.projection-one-off-name').click()");
   await waitFor("!!document.querySelector('.projection-one-off-popup:popover-open')");
   await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
-  await waitFor("document.querySelector('.projection-income .cash-flow-total td').textContent==='34,400.00'");
+  await waitFor("document.querySelector('.projection-income .cash-flow-total td').textContent==='32,400.00'");
   assert.equal(await evaluate(`Array.from(document.querySelectorAll('table[aria-label=CAD] tr')).find(
     row=>row.cells[0].textContent===window.scenarioMessages.projectionIncomeTax).cells[1].textContent`), '8,600.00',
     'Toggling one-offs recalculates both income tax and withdrawal');
-  console.log('PASS tax and income: 100% validation, parameter updates, blank pensions, and tax/withdrawal recalculation after one-off toggles.');
+  const incomeSaved = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).at(-1).args.p_params.income_sources");
+  assert.deepEqual(incomeSaved, [
+    {name:'Public pension',amount:3000,base_year:2026,start_year:2027},
+    {name:'Part-time work',amount:2000,base_year:2026,start_year:2026},
+  ], 'Income sources survive parameter edits and one-off toggles');
+  console.log('PASS tax and income: 100% validation, parameter updates, income sources, inflation, start years, and tax/withdrawal recalculation after one-off toggles.');
   await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?oneoffs=1&role=READER'});
   await waitFor("document.querySelectorAll('.projection-one-off').length===4");
   assert.equal(await evaluate("document.querySelector('.projection-one-off-name')===null"),true,'Readers cannot toggle expenses');

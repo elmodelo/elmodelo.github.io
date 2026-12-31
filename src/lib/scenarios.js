@@ -46,6 +46,17 @@ function unique(entries, key) {
   return entries;
 }
 
+export function validateIncomeSources(sources = []) {
+  if (!Array.isArray(sources) || sources.some((source) => !object(source)
+    || typeof source.name !== 'string' || !source.name.trim()
+    || typeof source.amount !== 'number' || !Number.isFinite(source.amount) || source.amount < 0
+    || !Number.isInteger(source.base_year) || source.base_year < 1 || source.base_year > 9998
+    || !Number.isInteger(source.start_year) || source.start_year < source.base_year || source.start_year > 9998)) {
+    throw new Error('Invalid income sources');
+  }
+  return sources;
+}
+
 export function scenarioInput(draft, originalParams) {
   const input = checkedScenarioInput(draft, originalParams);
   if (input.params.tax_rate >= 100) throw new Error('Tax rate must be below 100%');
@@ -53,6 +64,7 @@ export function scenarioInput(draft, originalParams) {
 }
 
 function checkedScenarioInput(draft, originalParams) {
+  validateIncomeSources(originalParams.income_sources);
   const name = draft.name.trim();
   if (!name) throw new Error('Missing name');
   const average_from = date(draft.average_from);

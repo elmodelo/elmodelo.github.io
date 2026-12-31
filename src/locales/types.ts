@@ -167,7 +167,6 @@ export interface LocaleMessages {
   projectionCurrencyValues: string;
   projectionIncomeTax: string;
   projectionRequiredWithdrawal: string;
-  projectionCppOas: string;
   projectionStartYear: string;
   projectionScenario: string;
   projectionNoScenarios: string;

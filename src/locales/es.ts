@@ -168,7 +168,6 @@ const es: LocaleMessages = {
   projectionCurrencyValues: "Valores en {currency}",
   projectionIncomeTax: "Impuesto sobre la renta",
   projectionRequiredWithdrawal: "Retiro necesario",
-  projectionCppOas: "CPP + OAS",
   projectionStartYear: "Año inicial",
   projectionScenario: "Escenario",
   projectionNoScenarios: "No hay escenarios disponibles.",

@@ -23,7 +23,7 @@ test('scenario defaults and edits preserve end date, unknown settings and deferr
   assert.equal(draft.rate_of_return.value, '0');
   Object.assign(draft, { name: '  Retirement  ', year_0: '2029', tax_rate: '25.5', inflation: '-1' });
   draft.rate_of_return = { value: '-2.5', accounts: [{ account_id: 'investment', value: '4' }] };
-  draft.forced_baseline_amounts = [{ category_id: 'travel', value: '40000' }];
+  draft.expense_overrides = [{ category_id: 'travel', value: '40000', start_year: '2031' }];
   draft.one_off_expenses = [{ name: ' Boat ', year: '2027', amount: '100000', enabled: false }];
   const input = scenarioInput(draft, scenario.params);
   assert.equal(input.name, 'Retirement');
@@ -33,11 +33,21 @@ test('scenario defaults and edits preserve end date, unknown settings and deferr
   assert.equal(input.params.end_date, '2076-12-17');
   assert.deepEqual(input.params.future_setting, { keep: true });
   assert.deepEqual(input.params.rate_of_return, { value: -2.5, accounts: [{ account_id: 'investment', value: 4 }] });
-  assert.deepEqual(input.params.forced_baseline_amounts, [{ category_id: 'travel', value: 40000 }]);
+  assert.deepEqual(input.params.expense_overrides, [{ category_id: 'travel', value: 40000, start_year: 2031 }]);
   assert.deepEqual(input.params.one_off_expenses, [{ name: 'Boat', year: 2027, amount: 100000, enabled: false }]);
   assert.deepEqual(input.params.drawdown_strategy, []);
   assert.equal(scenarioYear(input.params), 2029);
   assert.equal(scenario.params.year_0, undefined, 'Original snapshot is not mutated');
+});
+
+test('expense overrides load and round-trip their start year without changing the snapshot', () => {
+  const selected = { ...scenario, params: { ...scenario.params,
+    expense_overrides: [{ category_id: 'travel', value: 40000, start_year: 2032 }] } };
+  const draft = scenarioDraft(selected);
+  assert.deepEqual(draft.expense_overrides, [{ category_id: 'travel', value: '40000', start_year: '2032' }]);
+  assert.deepEqual(scenarioInput(draft, selected.params).params.expense_overrides, selected.params.expense_overrides);
+  assert.throws(() => validateScenario({ ...selected, params: { ...selected.params,
+    expense_overrides: [{ category_id: 'travel', value: 40000 }] } }));
 });
 
 test('scenario validation rejects missing, impossible or reversed dates, invalid rates, years and duplicate overrides', () => {
@@ -47,9 +57,10 @@ test('scenario validation rejects missing, impossible or reversed dates, invalid
     { inflation: '-101' }, { inflation: 'Infinity' }, { tax_rate: '-1' }, { tax_rate: '101' },
     { rate_of_return: { value: '', accounts: [] } },
     { rate_of_return: { value: '0', accounts: [{ account_id: 'a', value: '1' }, { account_id: 'a', value: '2' }] } },
-    { forced_baseline_amounts: [{ category_id: 'c', value: '0' }] },
-    { forced_baseline_amounts: [{ category_id: '', value: '20' }] },
-    { forced_baseline_amounts: [{ category_id: 'c', value: '20' }, { category_id: 'c', value: '30' }] },
+    { expense_overrides: [{ category_id: 'c', start_year: '2028', value: '0' }] },
+    { expense_overrides: [{ category_id: '', start_year: '2028', value: '20' }] },
+    { expense_overrides: [{ category_id: 'c', start_year: '2028', value: '20' }, { category_id: 'c', start_year: '2028', value: '30' }] },
+    ...['', '0', '9999', '2027.5', 'Infinity'].map((start_year) => ({ expense_overrides: [{ category_id: 'c', value: '20', start_year }] })),
     { one_off_expenses: [{ name: 'Boat', year: '2027', amount: '-5', enabled: true }] },
     { one_off_expenses: [{ name: 'Boat', year: '', amount: '5', enabled: true }] },
     { one_off_expenses: [{ name: 'Boat', year: '2027', amount: '5', enabled: 'true' }] },
@@ -109,19 +120,24 @@ test('scenario form renders the supplied scenario without a selector in both loc
     const { ScenarioEditor, default: ScenarioPanel } = await server.ssrLoadModule('/src/components/ScenarioPanel.tsx');
     const { PermissionsProvider } = await server.ssrLoadModule('/src/hooks/usePermissions.tsx');
     const { getLocaleMessages } = await server.ssrLoadModule('/src/locales/index.ts');
-    const selected = { ...scenario, params: scenarioInput(scenarioDraft(scenario), scenario.params).params };
+    const selected = { ...scenario, params: { ...scenarioInput(scenarioDraft(scenario), scenario.params).params,
+      expense_overrides: [{ category_id: 'travel', value: 40000, start_year: 2032 }],
+    } };
     for (const locale of ['en', 'es']) {
       const messages = getLocaleMessages(locale);
       const props = { messages, selected, onSaved() {}, onReload() {}, onClose() {},
-        choices: { accounts: [], categories: [] } };
+        choices: { accounts: [], categories: [{ id: 'travel', name: 'Travel' }] } };
       const render = (role) => renderToStaticMarkup(createElement(PermissionsProvider, { role }, createElement(ScenarioEditor, props)));
       const writer = render('WRITER');
       assert.doesNotMatch(writer, /scenario-selector/);
       assert.match(writer, /value="Default"/);
       for (const key of ['scenarioName', 'projectionStartYear', 'scenarioAverageFrom', 'scenarioAverageTo', 'scenarioInflation',
-        'scenarioReturn', 'scenarioTax', 'scenarioAccountReturns', 'scenarioForcedBaselines', 'scenarioOneOffs', 'scenarioDrawdown', 'scenarioSaveChanges']) {
+        'scenarioReturn', 'scenarioTax', 'scenarioAccountReturns', 'scenarioExpenseOverrides', 'scenarioOneOffs', 'scenarioDrawdown', 'scenarioSaveChanges']) {
         assert.ok(writer.includes(messages[key]), key);
       }
+      assert.match(writer, /<option value="travel" selected="">Travel<\/option>/);
+      assert.match(writer, /id="[^"]*-override-year-0"[^>]*value="2032"/);
+      assert.match(writer, /id="[^"]*-baseline-0"[^>]*value="40000"/);
       assert.match(writer, /value="2024-01-01"/);
       assert.match(writer, /value="0"/);
       assert.doesNotMatch(writer, /<fieldset[^>]*disabled/);

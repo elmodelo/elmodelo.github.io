@@ -135,9 +135,10 @@ export interface LocaleMessages {
   scenarioChooseCategory: string;
   scenarioUnavailableChoice: string;
   scenarioAddAccount: string;
-  scenarioForcedBaselines: string;
-  scenarioBaselineValue: string;
-  scenarioAddBaseline: string;
+  scenarioExpenseOverrides: string;
+  scenarioOverrideValue: string;
+  scenarioOverrideStartYear: string;
+  scenarioAddOverride: string;
   scenarioOneOffs: string;
   scenarioExpenseName: string;
   scenarioExpenseYear: string;

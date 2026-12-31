@@ -106,7 +106,7 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
     async function load() {
       try {
         const data = await fetchProjection(supabase, {
-          trackedAccountIds: cashFlowAccountIds, scenarioId, year, signal: controller.signal,
+          trackedAccountIds: cashFlowAccountIds, scenarioId, year, signal: controller.signal, params: scenario?.params,
         });
         if (active) setResult({ key: requestKey, data, scenario, error: false });
       } catch {

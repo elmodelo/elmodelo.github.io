@@ -57,7 +57,7 @@ test('scenario validation rejects missing, impossible or reversed dates, invalid
   for (const changes of [
     { name: ' ' }, { average_from: '2024-02-30' }, { average_from: '0000-01-01' },
     { average_to: '2023-12-31' }, { year_0: '' }, { year_0: '2027.5' }, { year_0: '9999' },
-    { end_date: 'infinity' }, { end_date: '9999-01-01' }, { inflation: '-101' }, { inflation: 'Infinity' }, { tax_rate: '-1' }, { tax_rate: '101' },
+    { end_date: 'infinity' }, { end_date: '9999-01-01' }, { inflation: '-101' }, { inflation: 'Infinity' }, { tax_rate: '-1' }, { tax_rate: '100' }, { tax_rate: '101' },
     { rate_of_return: { value: '', accounts: [] } },
     { rate_of_return: { value: '0', accounts: [{ account_id: 'a', value: '1' }, { account_id: 'a', value: '2' }] } },
     { expense_overrides: [{ category_id: 'c', start_year: '2028', value: '0' }] },
@@ -72,6 +72,15 @@ test('scenario validation rejects missing, impossible or reversed dates, invalid
     { ...scenario, inflation: null }, { ...scenario, end_date: 'bad' }, { ...scenario, name: '' },
     { ...scenario, params: { rate_of_return: { accounts: {} } } },
     { ...scenario, params: { year_0: '2029' } }]) assert.throws(() => validateScenario(invalid));
+});
+
+test('legacy 100% tax scenarios remain editable, but must be corrected before saving', () => {
+  const legacy = { ...scenario, params: { ...scenario.params, tax_rate: 100 } };
+  assert.equal(validateScenario(legacy), legacy);
+  const draft = scenarioDraft(legacy);
+  assert.throws(() => scenarioInput(draft, legacy.params), /Tax rate/);
+  draft.tax_rate = '99.999';
+  assert.equal(scenarioInput(draft, legacy.params).params.tax_rate, 99.999);
 });
 
 test('investment account and expense choices are independent of Cash Flow selections and are paginated', async () => {

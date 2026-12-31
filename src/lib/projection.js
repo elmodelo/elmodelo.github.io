@@ -1,5 +1,19 @@
 import { validateScenario } from './scenarios.js';
 
+export const INCOME_TAX_CATEGORY_ID = '65b050a4-f0fe-4b8c-8ed8-6017d57ba76e';
+
+// Amounts use the projection's negative-outflow convention. One-offs are positive.
+export function calculateCadExpenses(rows, years, oneOffExpenses, taxRate) {
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate >= 100) throw new Error('Invalid tax rate');
+  const netExpenses = years.map((year, index) => rows.reduce((sum, row) =>
+    row.category_id === INCOME_TAX_CATEGORY_ID ? sum : sum + row.yearly_amounts[index], 0)
+    - oneOffExpenses.reduce((sum, expense) => sum + (expense.enabled && expense.year === year ? expense.amount : 0), 0));
+  const totals = netExpenses.map((amount) => amount / (1 - taxRate / 100));
+  const taxes = totals.map((amount, index) => amount - netExpenses[index]);
+  if (![...totals, ...taxes].every(Number.isFinite)) throw new Error('Invalid projection amount');
+  return { totals, taxes };
+}
+
 export async function fetchScenarios(client, signal) {
   const scenarios = [];
   const batchSize = 500;

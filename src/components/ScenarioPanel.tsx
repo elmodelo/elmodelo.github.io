@@ -95,6 +95,7 @@ export function ScenarioEditor({ messages, selected, onSaved, onReload, onClose,
   return <form aria-busy={saving} onSubmit={async (event) => {
     event.preventDefault();
     if (!isWriter || !choices || pending.current) return;
+    if (Number(draft.tax_rate) >= 100) { setError(messages.scenarioTaxInvalid); return; }
     let input;
     try { input = scenarioInput(draft, selected.params); }
     catch { setError(messages.scenarioInvalid); return; }
@@ -128,6 +129,7 @@ export function ScenarioEditor({ messages, selected, onSaved, onReload, onClose,
           onChange={(value) => setDraft({ ...draft, rate_of_return: { ...draft.rate_of_return, value } })} />
         <Field id={`${id}-tax`} label={messages.scenarioTax} min="0" max="100" value={draft.tax_rate}
           onChange={(tax_rate) => setDraft({ ...draft, tax_rate })} />
+        {Number(draft.tax_rate) >= 100 && <p role="alert" className="form-message form-message-error">{messages.scenarioTaxInvalid}</p>}
       </div>
       <section className="scenario-section" aria-labelledby={`${id}-returns`}>
         <h3 id={`${id}-returns`}>{messages.scenarioAccountReturns}</h3>

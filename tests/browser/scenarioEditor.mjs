@@ -305,7 +305,7 @@ try {
   await waitFor("document.querySelectorAll('.projection-one-off').length===4");
   assert.equal(await evaluate("document.querySelector('table[aria-label=USD] .projection-one-off')===null"),true);
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.projection-one-off')].map(row=>row.cells[1].textContent)"),['400.00','300.00','100.00','']);
-  assert.equal(await evaluate("document.querySelector('table[aria-label=CAD] tfoot td').textContent"),'25,400.00');
+  assert.equal(await evaluate("document.querySelector('table[aria-label=CAD] .cash-flow-total td').textContent"),'25,400.00');
   assert.equal(await evaluate("document.querySelector('.projection-one-off s').textContent"),'Appliance');
   await evaluate(`document.querySelector('.projection-one-off td').dispatchEvent(new MouseEvent('contextmenu',
     {bubbles:true,cancelable:true,clientX:innerWidth-2,clientY:innerHeight-2}))`);
@@ -315,7 +315,7 @@ try {
     return rect.right<=innerWidth && rect.bottom<=innerHeight;
   })()`),true,'Popup stays inside viewport');
   await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
-  await waitFor("document.querySelector('table[aria-label=CAD] tfoot td').textContent==='25,800.00'");
+  await waitFor("document.querySelector('table[aria-label=CAD] .cash-flow-total td').textContent==='25,800.00'");
   assert.equal(await evaluate("document.querySelector('.projection-one-off s')===null"),true);
   const toggled = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).at(-1).args");
   assert.equal(toggled.p_scenario,'default');
@@ -333,13 +333,13 @@ try {
   assert.equal(await evaluate("document.activeElement.matches('.projection-one-off-popup input')"),true,'Keyboard opens and focuses toggle');
   await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
   await waitFor("document.querySelector('[role=alert]')?.textContent.includes(window.scenarioMessages.scenarioConflict)");
-  assert.equal(await evaluate("document.querySelector('table[aria-label=CAD] tfoot td').textContent"),'25,800.00','Failed saves preserve totals');
+  assert.equal(await evaluate("document.querySelector('table[aria-label=CAD] .cash-flow-total td').textContent"),'25,800.00','Failed saves preserve totals');
   await evaluate("window.scenarioQA.saveError=null; document.querySelector('[role=alert] button').click()");
   await waitFor("!document.querySelector('[role=alert]') && !document.querySelector('.projection-one-off-name').disabled");
   await evaluate("document.querySelector('.projection-one-off-name').click()");
   await waitFor("!!document.querySelector('.projection-one-off-popup:popover-open')");
   await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
-  await waitFor("document.querySelector('table[aria-label=CAD] tfoot td').textContent==='25,400.00'");
+  await waitFor("document.querySelector('table[aria-label=CAD] .cash-flow-total td').textContent==='25,400.00'");
   assert.equal(await evaluate("document.querySelector('.projection-one-off s').textContent"),'Appliance');
   await waitFor("document.querySelector('.status-bar .status-message-success')?.textContent.includes(window.scenarioMessages.scenarioSaved)");
   assert.equal(await evaluate("document.querySelector('.projection-panel').textContent.includes(window.scenarioMessages.scenarioSaved)"),false,
@@ -347,6 +347,28 @@ try {
   await delay(10300);
   assert.equal(await evaluate("document.querySelector('.status-bar').textContent.includes(window.scenarioMessages.scenarioSaved)"),false,
     'Save confirmation expires after ten seconds');
+  await evaluate("document.querySelector('.scenario-open-button').click()");
+  await waitFor("!!document.querySelector('input[id$=\"-tax\"]')");
+  await change('input[id$="-tax"]', '100');
+  const savesBeforeInvalidTax = await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).length");
+  await submit();
+  assert.equal(await evaluate("window.scenarioQA.requests.filter(r=>r.path.endsWith('/save_scenario')).length"), savesBeforeInvalidTax,
+    '100% tax cannot be saved');
+  assert.equal(await evaluate("document.querySelector('.scenario-panel').textContent.includes(window.scenarioMessages.scenarioTaxInvalid)"), true);
+  await change('input[id$="-tax"]', '25');
+  await submit();
+  await waitFor("!document.querySelector('dialog.scenario-panel') && document.querySelector('table[aria-label=CAD] .cash-flow-total td').textContent==='33,866.67'");
+  assert.equal(await evaluate("document.querySelector('.projection-income .cash-flow-total td').textContent"), '33,866.67',
+    'Required withdrawal includes computed income tax');
+  assert.equal(await evaluate("document.querySelector('.projection-income tr:last-child td').textContent"), '', 'Pension values are blank');
+  await evaluate("document.querySelector('.projection-one-off-name').click()");
+  await waitFor("!!document.querySelector('.projection-one-off-popup:popover-open')");
+  await evaluate("document.querySelector('.projection-one-off-popup:popover-open input').click()");
+  await waitFor("document.querySelector('.projection-income .cash-flow-total td').textContent==='34,400.00'");
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('table[aria-label=CAD] tr')).find(
+    row=>row.cells[0].textContent===window.scenarioMessages.projectionIncomeTax).cells[1].textContent`), '8,600.00',
+    'Toggling one-offs recalculates both income tax and withdrawal');
+  console.log('PASS tax and income: 100% validation, parameter updates, blank pensions, and tax/withdrawal recalculation after one-off toggles.');
   await cdp('Page.navigate',{url:'http://127.0.0.1:5192/__scenario-qa?oneoffs=1&role=READER'});
   await waitFor("document.querySelectorAll('.projection-one-off').length===4");
   assert.equal(await evaluate("document.querySelector('.projection-one-off-name')===null"),true,'Readers cannot toggle expenses');

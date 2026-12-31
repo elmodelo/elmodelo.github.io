@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createClient } from '@supabase/supabase-js';
 import { createServer } from 'vite';
-import { applyExpenseOverrides, fetchProjection, fetchScenarios } from '../src/lib/projection.js';
+import { applyExpenseOverrides, calculateCadExpenses, fetchProjection, fetchScenarios, INCOME_TAX_CATEGORY_ID } from '../src/lib/projection.js';
 
 const columns = { average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3, end_date: '2076-12-17' };
 const row = { category_id: 'groceries', category_name: 'Groceries', currency: 'CAD', yearly_amounts: [-100, '-103'] };
@@ -139,8 +139,8 @@ test('localized projection table reverses expense signs and totals every categor
       assert.ok(tables[0].includes(`<th scope="row">Adjustments</th><td>${format(-20)}</td><td>${format(7)}</td>`));
       assert.ok(tables[1].includes(`<th scope="row">Groceries</th><td>${format(0)}</td><td>${format(-2)}</td>`));
       for (const [index, totals] of [[0, [80, 110]], [1, [0, -2]]]) {
-        assert.ok(tables[index].includes(`<tfoot><tr class="cash-flow-total"><th scope="row">${messages.cashFlowExpenseTotal}</th>`
-          + totals.map((amount) => `<td>${format(amount)}</td>`).join('') + '</tr></tfoot>'));
+        assert.ok(tables[index].includes(`<tbody><tr class="cash-flow-total"><th scope="row">${messages.cashFlowExpenseTotal}</th>`
+          + totals.map((amount) => `<td>${format(amount)}</td>`).join('') + '</tr></tbody>'));
       }
       const panel = renderToStaticMarkup(createElement(StatusMessagesProvider, null,
         createElement(ProjectionPanel, { messages, cashFlowAccountIds: [] })));
@@ -177,17 +177,84 @@ test('one-offs are sorted, shown only in CAD and their year, and only enabled am
       assert.ok(oneOffs[1].includes(`<th scope="row">Appliance</th><td>${format(300)}</td><td></td>`));
       assert.ok(oneOffs[2].includes(`<th scope="row">Appliance</th><td>${format(100)}</td><td></td>`));
       assert.ok(oneOffs[3].includes(`<th scope="row">Boat</th><td></td><td>${format(2000)}</td>`));
-      assert.ok(cad.includes(`<td>${format(500)}</td><td>${format(2103)}</td></tr></tfoot>`));
-      assert.ok(usd.includes(`<td>${format(20)}</td><td>${format(21)}</td></tr></tfoot>`));
+      assert.ok(cad.includes(`<td>${format(500)}</td><td>${format(2103)}</td></tr></tbody>`));
+      assert.ok(usd.includes(`<td>${format(20)}</td><td>${format(21)}</td></tr></tbody>`));
       assert.ok(!usd.includes('projection-one-off'));
       assert.ok(!markup.includes('Past') && !markup.includes('Future'));
-      assert.ok(cad.indexOf('Boat') < cad.indexOf('<tfoot>'));
+      assert.ok(cad.indexOf('Boat') < cad.indexOf(messages.cashFlowExpenseTotal));
       const onlyOneOffs = renderToStaticMarkup(createElement(ProjectionTable, { messages, oneOffExpenses: expenses,
         data: { ...report, rows: [] } }));
       assert.equal((onlyOneOffs.match(/<table /g) ?? []).length, 1);
       assert.ok(onlyOneOffs.includes('aria-label="CAD"'));
-      assert.ok(onlyOneOffs.includes(`<td>${format(400)}</td><td>${format(2000)}</td></tr></tfoot>`));
+      assert.ok(onlyOneOffs.includes(`<td>${format(400)}</td><td>${format(2000)}</td></tr></tbody>`));
     }
     assert.deepEqual(expenses.map(expense => expense.name), ['Boat', 'Appliance', 'Appliance', 'Appliance', 'Past', 'Future']);
+  } finally { await server.close(); }
+});
+
+test('CAD tax grosses up net expenses, ignores historical tax and includes only enabled yearly one-offs', () => {
+  const rows = [
+    { ...row, yearly_amounts: [-75000, -60000] },
+    { ...row, category_id: INCOME_TAX_CATEGORY_ID, yearly_amounts: [-999999, -1] },
+  ];
+  const snapshot = structuredClone(rows);
+  const oneOffs = [
+    { year: 2027, amount: 15000, enabled: true },
+    { year: 2026, amount: 20000, enabled: false },
+    { year: 2025, amount: 10000, enabled: true },
+  ];
+  assert.deepEqual(calculateCadExpenses(rows, [2026, 2027], oneOffs, 25), {
+    totals: [-100000, -100000], taxes: [-25000, -25000],
+  });
+  assert.deepEqual(calculateCadExpenses(rows, [2026, 2027], oneOffs, 0), {
+    totals: [-75000, -75000], taxes: [0, 0],
+  });
+  assert.deepEqual(calculateCadExpenses([], [2026], [], 25), { totals: [0], taxes: [0] });
+  for (const rate of [-1, 100, 101, NaN, Infinity]) {
+    assert.throws(() => calculateCadExpenses(rows, [2026, 2027], oneOffs, rate), /Invalid tax rate/);
+  }
+  const fractional = calculateCadExpenses([{ ...row, yearly_amounts: [-100] }], [2026], [], 25.5);
+  assert.ok(Math.abs(fractional.totals[0] - (-100 / 0.745)) < 1e-8);
+  assert.deepEqual(rows, snapshot);
+});
+
+test('CAD renders computed tax and withdrawal below expenses with blank pensions; USD remains unchanged', async () => {
+  env.VITE_SUPABASE_URL = 'http://127.0.0.1:54321';
+  env.VITE_SUPABASE_ANON_KEY = 'test-key';
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' });
+  try {
+    const { ProjectionTable } = await server.ssrLoadModule('/src/components/ProjectionPanel.tsx');
+    const { getLocaleMessages } = await server.ssrLoadModule('/src/locales/index.ts');
+    for (const language of ['en', 'es']) {
+      const messages = getLocaleMessages(language);
+      const format = amount => new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+      const data = { ...report, rows: [
+        { ...row, yearly_amounts: [-75000, -60000] },
+        { ...row, category_id: INCOME_TAX_CATEGORY_ID, category_name: 'Historical tax', yearly_amounts: [-999, -888] },
+        { ...row, currency: 'USD', yearly_amounts: [-20, -21] },
+      ] };
+      const props = { messages, data, taxRate: 25, oneOffExpenses: [
+        { name: 'Boat', year: 2027, amount: 15000, enabled: true },
+      ] };
+      const markup = renderToStaticMarkup(createElement(ProjectionTable, props));
+      const [cad, usd] = markup.match(/<table\b[^>]*>[\s\S]*?<\/table>/g);
+      const cells = amount => `<td>${format(amount)}</td><td>${format(amount)}</td>`;
+      assert.ok(cad.includes(`<th scope="row">${messages.projectionIncomeTax}</th>${cells(25000)}`));
+      assert.ok(!cad.includes('Historical tax'));
+      assert.ok(cad.includes(`<th scope="row">${messages.cashFlowExpenseTotal}</th>${cells(100000)}`));
+      assert.ok(cad.includes(`<th scope="row">${messages.projectionRequiredWithdrawal}</th>${cells(100000)}`));
+      assert.ok(cad.includes(`<th scope="row">${messages.projectionCppOas}</th><td></td><td></td>`));
+      assert.ok(cad.indexOf(messages.cashFlowExpenseTotal) < cad.indexOf('projection-income'));
+      assert.ok(cad.indexOf('projection-income') < cad.indexOf(messages.projectionRequiredWithdrawal));
+      assert.ok(cad.indexOf(messages.projectionRequiredWithdrawal) < cad.indexOf(messages.projectionCppOas));
+      assert.ok(usd.includes(`<th scope="row">${messages.cashFlowExpenseTotal}</th><td>${format(20)}</td><td>${format(21)}</td>`));
+      assert.ok(!usd.includes('projection-income') && !usd.includes(messages.projectionIncomeTax));
+      const absentTax = renderToStaticMarkup(createElement(ProjectionTable, { ...props,
+        data: { ...data, rows: data.rows.filter(entry => entry.category_id !== INCOME_TAX_CATEGORY_ID) } }));
+      assert.equal(absentTax, markup, 'Computed tax is present even without a historical tax category');
+      const invalid = renderToStaticMarkup(createElement(ProjectionTable, { ...props, taxRate: 100 }));
+      assert.ok(invalid.includes(messages.scenarioTaxInvalid));
+      assert.ok(!invalid.includes('<table'));
+    }
   } finally { await server.close(); }
 });

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { LocaleMessages } from '../locales/types';
-import { fetchProjection, fetchScenarios } from '../lib/projection';
+import { calculateCadExpenses, fetchProjection, fetchScenarios, INCOME_TAX_CATEGORY_ID } from '../lib/projection';
 import { supabase } from '../lib/supabaseClient';
 import LoadingDialog from './LoadingDialog';
 import ScenarioPanel from './ScenarioPanel';
@@ -167,6 +167,7 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
           (expense) => expense.year >= result.data!.start_year && expense.year <= result.data!.end_year)
           ? <p>{messages.projectionEmpty}</p>
           : <ProjectionTable messages={messages} data={result.data} busy={busy || !scenarios}
+            taxRate={Number(result.scenario?.params.tax_rate ?? 0)}
             oneOffExpenses={(result.scenario?.params.one_off_expenses ?? []) as OneOffExpense[]}
             onToggleOneOff={isWriter ? toggleOneOff : undefined}
             toggleDisabled={busy || saving || !scenarios || result.error || result.scenario?.id !== selectedScenarioId} />)}
@@ -174,8 +175,9 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
   </section>;
 }
 
-export function ProjectionTable({ messages, data, busy = false, oneOffExpenses = [], onToggleOneOff, toggleDisabled = false }: {
+export function ProjectionTable({ messages, data, busy = false, oneOffExpenses = [], taxRate = 0, onToggleOneOff, toggleDisabled = false }: {
   messages: LocaleMessages; data: Projection; busy?: boolean; oneOffExpenses?: OneOffExpense[];
+  taxRate?: number;
   onToggleOneOff?: (index: number) => void; toggleDisabled?: boolean;
 }) {
   const [hoveredColumn, setHoveredColumn] = useState<{ currency: string; index: number } | null>(null);
@@ -186,13 +188,25 @@ export function ProjectionTable({ messages, data, busy = false, oneOffExpenses =
     .filter((expense) => expense.year >= data.start_year && expense.year <= data.end_year)
     .sort((a, b) => a.name.localeCompare(b.name, messages.language) || b.amount - a.amount);
   const currencies = [...new Set([...data.rows.map((row) => row.currency), ...(expenses.length ? ['CAD'] : [])])].sort();
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate >= 100) {
+    return <p role="alert" className="form-message form-message-error">{messages.scenarioTaxInvalid}</p>;
+  }
   return <div className="panel-scroll cash-flow-scroll" tabIndex={0} role="region" aria-label={messages.projection} aria-busy={busy}>
     {currencies.map((currency) => {
-      const rows = data.rows.filter((row) => row.currency === currency)
-        .sort((a, b) => a.category_name.localeCompare(b.category_name, messages.language));
+      let rows = data.rows.filter((row) => row.currency === currency);
       const oneOffs = currency === 'CAD' ? expenses : [];
-      const totals = years.map((year, index) => rows.reduce((sum, row) => sum + row.yearly_amounts[index], 0)
-        - oneOffs.reduce((sum, expense) => sum + (expense.enabled && expense.year === year ? expense.amount : 0), 0));
+      let totals: number[];
+      if (currency === 'CAD') {
+        const calculated = calculateCadExpenses(rows, years, oneOffs, taxRate);
+        totals = calculated.totals;
+        rows = [...rows.filter((row) => row.category_id !== INCOME_TAX_CATEGORY_ID), {
+          category_id: INCOME_TAX_CATEGORY_ID, category_name: messages.projectionIncomeTax,
+          currency, yearly_amounts: calculated.taxes,
+        }];
+      } else {
+        totals = years.map((_, index) => rows.reduce((sum, row) => sum + row.yearly_amounts[index], 0));
+      }
+      rows.sort((a, b) => a.category_name.localeCompare(b.category_name, messages.language));
       const columnClass = (index: number) => hoveredColumn?.currency === currency && hoveredColumn.index === index
         ? 'cash-flow-column-hover' : undefined;
       return <table key={currency} className="cash-flow-table" aria-label={currency}
@@ -220,10 +234,21 @@ export function ProjectionTable({ messages, data, busy = false, oneOffExpenses =
             columnClass={columnClass}
             onToggle={onToggleOneOff && (() => onToggleOneOff(expense.index))} disabled={toggleDisabled} />)}
         </tbody>
-        <tfoot><tr className="cash-flow-total">
+        <tbody><tr className="cash-flow-total">
           <th scope="row" className={columnClass(0)}>{messages.cashFlowExpenseTotal}</th>
           {totals.map((amount, index) => <td key={years[index]} className={columnClass(index + 1)}>{formatExpense(amount)}</td>)}
-        </tr></tfoot>
+        </tr></tbody>
+        {currency === 'CAD' && <tbody className="projection-income">
+          <tr className="cash-flow-section"><th scope="rowgroup" colSpan={years.length + 1}>{messages.cashFlowIncome}</th></tr>
+          <tr className="cash-flow-total">
+            <th scope="row" className={columnClass(0)}>{messages.projectionRequiredWithdrawal}</th>
+            {totals.map((amount, index) => <td key={years[index]} className={columnClass(index + 1)}>{formatExpense(amount)}</td>)}
+          </tr>
+          <tr>
+            <th scope="row" className={columnClass(0)}>{messages.projectionCppOas}</th>
+            {years.map((year, index) => <td key={year} className={columnClass(index + 1)} />)}
+          </tr>
+        </tbody>}
       </table>;
     })}
   </div>;

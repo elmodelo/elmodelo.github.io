@@ -47,6 +47,12 @@ function unique(entries, key) {
 }
 
 export function scenarioInput(draft, originalParams) {
+  const input = checkedScenarioInput(draft, originalParams);
+  if (input.params.tax_rate >= 100) throw new Error('Tax rate must be below 100%');
+  return input;
+}
+
+function checkedScenarioInput(draft, originalParams) {
   const name = draft.name.trim();
   if (!name) throw new Error('Missing name');
   const average_from = date(draft.average_from);
@@ -89,7 +95,8 @@ export function validateScenario(scenario) {
   if (typeof scenario.inflation !== 'number' || !Number.isFinite(scenario.inflation)
     || scenario.inflation < -100) throw new Error('Invalid scenario inflation');
   // Validate the editable schema before rendering arrays and controls.
-  scenarioInput(scenarioDraft(scenario), scenario.params);
+  // Keep legacy 100% scenarios loadable so the user can correct them in the editor.
+  checkedScenarioInput(scenarioDraft(scenario), scenario.params);
   return scenario;
 }
 

@@ -128,6 +128,7 @@ export interface LocaleMessages {
   scenarioInflation: string;
   scenarioReturn: string;
   scenarioTax: string;
+  scenarioTaxInvalid: string;
   scenarioAccountReturns: string;
   scenarioAccount: string;
   scenarioReturnValue: string;
@@ -164,6 +165,9 @@ export interface LocaleMessages {
   scenarioReload: string;
   projection: string;
   projectionCurrencyValues: string;
+  projectionIncomeTax: string;
+  projectionRequiredWithdrawal: string;
+  projectionCppOas: string;
   projectionStartYear: string;
   projectionScenario: string;
   projectionNoScenarios: string;

@@ -9,10 +9,11 @@ export function scenarioDraft(scenario) {
   const params = scenario.params;
   return {
     name: scenario.name,
-    average_from: params.average_from ?? '2024-01-01',
-    average_to: params.average_to ?? '2026-12-31',
+    average_from: scenario.average_from,
+    average_to: scenario.average_to,
+    end_date: scenario.end_date,
     year_0: String(params.year_0 ?? new Date().getFullYear()),
-    inflation: String(params.inflation ?? 3),
+    inflation: String(scenario.inflation),
     tax_rate: String(params.tax_rate ?? 0),
     rate_of_return: {
       value: String(params.rate_of_return?.value ?? 0),
@@ -51,11 +52,10 @@ export function scenarioInput(draft, originalParams) {
   const average_from = date(draft.average_from);
   const average_to = date(draft.average_to);
   if (average_from > average_to) throw new Error('Reversed averaging period');
-  return { name, params: {
+  return { name, average_from, average_to, end_date: date(draft.end_date),
+    inflation: number(draft.inflation, -100), params: {
     ...originalParams,
-    average_from, average_to,
     year_0: number(draft.year_0, 1, 9998, true),
-    inflation: number(draft.inflation, -100),
     tax_rate: number(draft.tax_rate, 0, 100),
     rate_of_return: {
       ...originalParams.rate_of_return,
@@ -83,6 +83,11 @@ export function validateScenario(scenario) {
     || !object(scenario.params)) throw new Error('Invalid scenario');
   if (scenario.params.year_0 !== undefined && (!Number.isInteger(scenario.params.year_0)
     || scenario.params.year_0 < 1 || scenario.params.year_0 > 9998)) throw new Error('Invalid scenario year');
+  date(scenario.average_from);
+  date(scenario.average_to);
+  date(scenario.end_date);
+  if (typeof scenario.inflation !== 'number' || !Number.isFinite(scenario.inflation)
+    || scenario.inflation < -100) throw new Error('Invalid scenario inflation');
   // Validate the editable schema before rendering arrays and controls.
   scenarioInput(scenarioDraft(scenario), scenario.params);
   return scenario;
@@ -114,6 +119,10 @@ export async function saveScenario(client, scenario, input) {
   const { data, error } = await client.schema('finance').rpc('save_scenario', {
     p_scenario: scenario.id, p_name: input.name, p_params: input.params,
     p_expected_name: scenario.name, p_expected_params: scenario.params,
+    p_average_from: input.average_from, p_expected_average_from: scenario.average_from,
+    p_average_to: input.average_to, p_expected_average_to: scenario.average_to,
+    p_inflation: input.inflation, p_expected_inflation: scenario.inflation,
+    p_end_date: input.end_date, p_expected_end_date: scenario.end_date,
   });
   if (error) throw Object.assign(new Error('Scenario save failed', { cause: error }), { code: error.code });
   return validateScenario(data);

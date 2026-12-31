@@ -7,9 +7,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { fetchScenarioChoices, saveScenario, scenarioDraft, scenarioInput, scenarioYear, validateScenario } from '../src/lib/scenarios.js';
 
-const scenario = { id: 'original', name: 'Default', created_at: '2026-01-01T00:00:00Z', params: {
+const scenario = { id: 'original', name: 'Default', created_at: '2026-01-01T00:00:00Z',
   average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3,
-  end_date: '2076-12-17', future_setting: { keep: true },
+  end_date: '2076-12-17', params: { future_setting: { keep: true },
 } };
 const clientFor = (handler) => createClient('http://127.0.0.1:54321', 'test-key', {
   global: { fetch: async (url, init) => handler(new URL(url), init) },
@@ -29,8 +29,11 @@ test('scenario defaults and edits preserve end date, unknown settings and deferr
   assert.equal(input.name, 'Retirement');
   assert.equal(input.params.year_0, 2029);
   assert.equal(input.params.tax_rate, 25.5);
-  assert.equal(input.params.inflation, -1);
-  assert.equal(input.params.end_date, '2076-12-17');
+  assert.equal(input.inflation, -1);
+  assert.equal(input.end_date, '2076-12-17');
+  for (const key of ['average_from', 'average_to', 'inflation', 'end_date']) {
+    assert.equal(Object.hasOwn(input.params, key), false);
+  }
   assert.deepEqual(input.params.future_setting, { keep: true });
   assert.deepEqual(input.params.rate_of_return, { value: -2.5, accounts: [{ account_id: 'investment', value: 4 }] });
   assert.deepEqual(input.params.expense_overrides, [{ category_id: 'travel', value: 40000, start_year: 2031 }]);
@@ -54,7 +57,7 @@ test('scenario validation rejects missing, impossible or reversed dates, invalid
   for (const changes of [
     { name: ' ' }, { average_from: '2024-02-30' }, { average_from: '0000-01-01' },
     { average_to: '2023-12-31' }, { year_0: '' }, { year_0: '2027.5' }, { year_0: '9999' },
-    { inflation: '-101' }, { inflation: 'Infinity' }, { tax_rate: '-1' }, { tax_rate: '101' },
+    { end_date: 'infinity' }, { end_date: '9999-01-01' }, { inflation: '-101' }, { inflation: 'Infinity' }, { tax_rate: '-1' }, { tax_rate: '101' },
     { rate_of_return: { value: '', accounts: [] } },
     { rate_of_return: { value: '0', accounts: [{ account_id: 'a', value: '1' }, { account_id: 'a', value: '2' }] } },
     { expense_overrides: [{ category_id: 'c', start_year: '2028', value: '0' }] },
@@ -65,7 +68,8 @@ test('scenario validation rejects missing, impossible or reversed dates, invalid
     { one_off_expenses: [{ name: 'Boat', year: '', amount: '5', enabled: true }] },
     { one_off_expenses: [{ name: 'Boat', year: '2027', amount: '5', enabled: 'true' }] },
   ]) assert.throws(() => scenarioInput({ ...scenarioDraft(scenario), ...changes }, scenario.params));
-  for (const invalid of [null, { ...scenario, params: [] }, { ...scenario, name: '' },
+  for (const invalid of [null, { ...scenario, params: [] }, { ...scenario, average_from: undefined },
+    { ...scenario, inflation: null }, { ...scenario, end_date: 'bad' }, { ...scenario, name: '' },
     { ...scenario, params: { rate_of_return: { accounts: {} } } },
     { ...scenario, params: { year_0: '2029' } }]) assert.throws(() => validateScenario(invalid));
 });
@@ -95,14 +99,19 @@ test('investment account and expense choices are independent of Cash Flow select
 });
 
 test('scenario saves carry the original snapshot, preserve conflict/name/permission errors and validate the saved row', async () => {
-  const input = scenarioInput({ ...scenarioDraft(scenario), name: 'Copy' }, scenario.params);
-  const saved = { ...scenario, id: 'copy', name: 'Copy', params: input.params };
+  const input = scenarioInput({ ...scenarioDraft(scenario), name: 'Copy', average_from: '2023-01-01',
+    average_to: '2025-12-31', inflation: '8', end_date: '2080-06-01' }, scenario.params);
+  const saved = { ...scenario, ...input, id: 'copy' };
   assert.deepEqual(await saveScenario(clientFor((url, init) => {
     assert.equal(url.pathname, '/rest/v1/rpc/save_scenario');
     assert.equal(new Headers(init.headers).get('content-profile'), 'finance');
     assert.deepEqual(JSON.parse(init.body), {
       p_scenario: scenario.id, p_name: 'Copy', p_params: input.params,
       p_expected_name: scenario.name, p_expected_params: scenario.params,
+      p_average_from: input.average_from, p_expected_average_from: scenario.average_from,
+      p_average_to: input.average_to, p_expected_average_to: scenario.average_to,
+      p_inflation: input.inflation, p_expected_inflation: scenario.inflation,
+      p_end_date: input.end_date, p_expected_end_date: scenario.end_date,
     });
     return response(saved);
   }), scenario, input), saved);

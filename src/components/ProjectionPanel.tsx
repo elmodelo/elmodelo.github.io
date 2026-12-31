@@ -67,7 +67,7 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
     const expenses = scenario.params.one_off_expenses as OneOffExpense[];
     pending.current = true; setSaving(true); setSaved(false); setSaveError('');
     try {
-      const updated = await saveScenario(supabase, scenario, { name: scenario.name, params: {
+      const updated = await saveScenario(supabase, scenario, { ...scenario, params: {
         ...scenario.params,
         one_off_expenses: expenses.map((expense, i) => i === index ? { ...expense, enabled: !expense.enabled } : expense),
       } });
@@ -106,7 +106,7 @@ function ProjectionWorkspace({ messages, cashFlowAccountIds }: Props) {
     async function load() {
       try {
         const data = await fetchProjection(supabase, {
-          trackedAccountIds: cashFlowAccountIds, scenarioId, year, signal: controller.signal, params: scenario?.params,
+          trackedAccountIds: cashFlowAccountIds, scenarioId, year, signal: controller.signal, params: scenario?.params, inflation: scenario?.inflation,
         });
         if (active) setResult({ key: requestKey, data, scenario, error: false });
       } catch {

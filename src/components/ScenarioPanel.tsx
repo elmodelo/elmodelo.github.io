@@ -51,7 +51,7 @@ export default function ScenarioPanel(props: Props) {
           setError(false); setAttempt((value) => value + 1);
         }}>{props.messages.retry}</button>
       </div> : !choices && <p role="status">{props.messages.scenarioLoadingChoices}</p>}
-      <ScenarioEditor key={JSON.stringify([props.selected.id, props.selected.name, props.selected.params])}
+      <ScenarioEditor key={JSON.stringify(props.selected)}
         {...props} ref={editor} choices={choices} />
     </div>
   </dialog>;

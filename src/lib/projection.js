@@ -5,7 +5,7 @@ export async function fetchScenarios(client, signal) {
   const batchSize = 500;
   for (let offset = 0; ; offset += batchSize) {
     const { data, error } = await client.schema('finance').from('scenario')
-      .select('id, name, created_at, params').order('name').order('id')
+      .select('id, name, created_at, params, average_from, average_to, inflation, end_date').order('name').order('id')
       .range(offset, offset + batchSize - 1).abortSignal(signal);
     if (error) throw new Error('Scenarios unavailable', { cause: error });
     if (!Array.isArray(data)) throw new Error('Invalid scenarios');
@@ -14,7 +14,7 @@ export async function fetchScenarios(client, signal) {
   }
 }
 
-export async function fetchProjection(client, { trackedAccountIds, scenarioId, year, signal, params = {} }) {
+export async function fetchProjection(client, { trackedAccountIds, scenarioId, year, signal, params = {}, inflation = 3 }) {
   const { data, error } = await client.schema('finance').rpc('projection', {
     p_accounts: trackedAccountIds, p_scenario: scenarioId, p_start_year: year,
   }).abortSignal(signal);
@@ -35,13 +35,13 @@ export async function fetchProjection(client, { trackedAccountIds, scenarioId, y
     });
     return { ...row, yearly_amounts };
   });
-  return applyExpenseOverrides({ ...data, rows }, params);
+  return applyExpenseOverrides({ ...data, rows }, params, inflation);
 }
 
-// Keep scenario JSON interpretation in the client; the RPC supplies historical projections.
-export function applyExpenseOverrides(projection, params) {
+// Client-owned expense overrides use inflation from the scenario column.
+export function applyExpenseOverrides(projection, params, inflation = 3) {
   const overrides = new Map((params.expense_overrides ?? []).map((entry) => [entry.category_id, entry]));
-  const inflationFactor = 1 + (params.inflation ?? 3) / 100;
+  const inflationFactor = 1 + inflation / 100;
   return { ...projection, rows: projection.rows.map((row) => {
     const override = row.currency === 'CAD' ? overrides.get(row.category_id) : undefined;
     if (!override) return row;

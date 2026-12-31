@@ -7,8 +7,9 @@ import { createServer } from 'vite';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const mockClient = `
 import { createClient } from '@supabase/supabase-js';
-const defaults = { year_0: 2026, average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3,
-  end_date: '2075-12-31', future_setting: {keep: true} };
+const columns = { average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3,
+  end_date: '2075-12-31' };
+const defaults = { year_0: 2026, future_setting: {keep: true} };
 if (new URLSearchParams(location.search).has('oneoffs')) defaults.one_off_expenses = [
   {name:'Boat',year:2027,amount:2000,enabled:true},
   {name:'Appliance',year:2026,amount:100,enabled:true},
@@ -17,8 +18,8 @@ if (new URLSearchParams(location.search).has('oneoffs')) defaults.one_off_expens
   {name:'Past',year:2025,amount:500,enabled:true},
   {name:'Future',year:2076,amount:600,enabled:true}
 ];
-const scenarios = [{id:'default', name:'Default', created_at:'2026-01-01T00:00:00Z', params:defaults},
-  {id:'other', name:'Other', created_at:'2026-01-01T00:00:00Z', params:{...defaults, year_0: 2029}}];
+const scenarios = [{...columns, id:'default', name:'Default', created_at:'2026-01-01T00:00:00Z', params:defaults},
+  {...columns, id:'other', name:'Other', created_at:'2026-01-01T00:00:00Z', params:{...defaults, year_0: 2029}}];
 window.scenarioQA = {requests:[], saveError:null};
 export const supabase = createClient('http://127.0.0.1:54321', 'test-key', {
   auth: {persistSession:false, autoRefreshToken:false, detectSessionInUrl:false},
@@ -41,7 +42,8 @@ export const supabase = createClient('http://127.0.0.1:54321', 'test-key', {
         const source=scenarios.find(s=>s.id===args.p_scenario);
         if (args.p_name!==source.name && scenarios.some(s=>s.name===args.p_name)) {data={code:'23505',message:'Name collision'};status=409;}
         else {
-          data={...source, id:args.p_name===source.name?source.id:crypto.randomUUID(),name:args.p_name,params:args.p_params};
+          data={...source, id:args.p_name===source.name?source.id:crypto.randomUUID(),name:args.p_name,params:args.p_params,
+            average_from:args.p_average_from,average_to:args.p_average_to,inflation:args.p_inflation,end_date:args.p_end_date};
           const index=scenarios.findIndex(s=>s.id===data.id);
           if(index<0)scenarios.push(data);else scenarios[index]=data;
         }
@@ -232,7 +234,7 @@ try {
 
       assert.deepEqual(saved.p_params.one_off_expenses,[{name:'Boat',year:2027,amount:100000,enabled:false}]);
       assert.deepEqual(saved.p_params.future_setting,{keep:true});
-      assert.equal(saved.p_params.end_date,'2075-12-31');
+      assert.equal(saved.p_end_date,'2075-12-31');
       await waitFor("document.querySelector('dialog.scenario-panel')===null");
       await evaluate("document.querySelector('.scenario-open-button').click()");
       await waitFor("!!document.querySelector('input[id$=\"-name\"]')");

@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { createServer } from 'vite';
 import { applyExpenseOverrides, fetchProjection, fetchScenarios } from '../src/lib/projection.js';
 
+const columns = { average_from: '2024-01-01', average_to: '2026-12-31', inflation: 3, end_date: '2076-12-17' };
 const row = { category_id: 'groceries', category_name: 'Groceries', currency: 'CAD', yearly_amounts: [-100, '-103'] };
 const report = { start_year: 2026, end_year: 2027, rows: [row] };
 const clientFor = (data, inspect = () => {}) => createClient('http://127.0.0.1:54321', 'test-key', {
@@ -34,9 +35,9 @@ test('client overrides retain earlier history, start at face value and inflate o
     { ...row, category_id: 'other', yearly_amounts: [0, 0, 0, 0] },
   ] };
   const snapshot = structuredClone(baseline);
-  const params = { inflation: 10, expense_overrides: [{ category_id: row.category_id, value: 1000, start_year: 2028 }] };
+  const params = { inflation: 999, expense_overrides: [{ category_id: row.category_id, value: 1000, start_year: 2028 }] };
   const data = await fetchProjection(clientFor(baseline), {
-    trackedAccountIds: ['cad', 'usd'], scenarioId: 'scenario-a', year: 2027, params,
+    trackedAccountIds: ['cad', 'usd'], scenarioId: 'scenario-a', year: 2027, params, inflation: 10,
   });
   for (const [index, expected] of [-100, -1000, -1100, -1210].entries()) {
     assert.ok(Math.abs(data.rows[0].yearly_amounts[index] - expected) < 1e-8);
@@ -45,7 +46,7 @@ test('client overrides retain earlier history, start at face value and inflate o
   assert.deepEqual(baseline, snapshot, 'Historical data remain unchanged');
   assert.deepEqual(params.expense_overrides, [{ category_id: row.category_id, value: 1000, start_year: 2028 }]);
   const later = applyExpenseOverrides({ ...baseline, start_year: 2029,
-    rows: baseline.rows.map(entry => ({ ...entry, yearly_amounts: entry.yearly_amounts.slice(2) })) }, params);
+    rows: baseline.rows.map(entry => ({ ...entry, yearly_amounts: entry.yearly_amounts.slice(2) })) }, params, 10);
   assert.deepEqual(later.rows[0].yearly_amounts, data.rows[0].yearly_amounts.slice(2),
     'Display starting year does not reset inflation');
 });
@@ -54,7 +55,7 @@ test('client override inflation handles defaults, zero, deflation and minus 100 
   const baseline = { ...report, start_year: 2028, end_year: 2029 };
   const expense_overrides = [{ category_id: row.category_id, value: 1000, start_year: 2028 }];
   for (const [inflation, expected] of [[undefined, -1030], [0, -1000], [-10, -900], [-100, 0]]) {
-    const amounts = applyExpenseOverrides(baseline, { inflation, expense_overrides }).rows[0].yearly_amounts;
+    const amounts = applyExpenseOverrides(baseline, { expense_overrides }, inflation).rows[0].yearly_amounts;
     assert.equal(amounts[0], -1000);
     assert.ok(Math.abs(amounts[1] - expected) < 1e-8);
   }
@@ -64,7 +65,7 @@ test('client override inflation handles defaults, zero, deflation and minus 100 
   ] }), baseline, 'Overrides after the projection horizon have no effect');
   assert.deepEqual(applyExpenseOverrides({ ...baseline, rows: [] }, { expense_overrides }).rows, []);
   const zeroHistory = { ...baseline, rows: [{ ...row, yearly_amounts: [0, 0] }] };
-  assert.deepEqual(applyExpenseOverrides(zeroHistory, { inflation: 0, expense_overrides }).rows[0].yearly_amounts,
+  assert.deepEqual(applyExpenseOverrides(zeroHistory, { expense_overrides }, 0).rows[0].yearly_amounts,
     [-1000, -1000], 'Categories with no historical spending can still have overrides');
 });
 
@@ -83,9 +84,9 @@ test('malformed projections and RPC errors are rejected', async () => {
 
 test('scenario choices are ordered, paginated and validated', async () => {
   const firstPage = Array.from({ length: 500 }, (_, index) => ({
-    id: `scenario-${index}`, name: `Scenario ${index}`, params: {}, created_at: '2024-01-01T00:00:00Z',
+    ...columns, id: `scenario-${index}`, name: `Scenario ${index}`, params: {}, created_at: '2024-01-01T00:00:00Z',
   }));
-  const last = { id: 'scenario-last', name: 'Last', params: {}, created_at: '2025-01-01T00:00:00Z' };
+  const last = { ...columns, id: 'scenario-last', name: 'Last', params: {}, created_at: '2025-01-01T00:00:00Z' };
   const signal = new AbortController().signal;
   let requests = 0;
   const client = createClient('http://127.0.0.1:54321', 'test-key', {
@@ -93,7 +94,7 @@ test('scenario choices are ordered, paginated and validated', async () => {
       const request = new URL(url);
       assert.equal(request.pathname, '/rest/v1/scenario');
       assert.equal(request.searchParams.get('order'), 'name.asc,id.asc');
-      assert.equal(request.searchParams.get('select'), 'id,name,created_at,params');
+      assert.equal(request.searchParams.get('select'), 'id,name,created_at,params,average_from,average_to,inflation,end_date');
       assert.equal(request.searchParams.get('offset'), String(requests * 500));
       assert.equal(request.searchParams.get('limit'), '500');
       assert.equal(new Headers(init.headers).get('accept-profile'), 'finance');

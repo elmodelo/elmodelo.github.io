@@ -9,6 +9,10 @@ export interface Scenario {
   id: string;
   name: string;
   created_at: string;
+  average_from: string;
+  average_to: string;
+  inflation: number;
+  end_date: string;
   params: Record<string, unknown>;
 }
 
